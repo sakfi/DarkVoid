@@ -242,6 +242,14 @@ interface DepProgressEvent {
   total: number
 }
 
+interface UpdateInfo {
+  current_version: string
+  latest_version: string | null
+  update_available: boolean
+  release_url: string | null
+  message: string
+}
+
 const DEFAULT_CORE: CoreQualityConfig = {
   console_profile: 'series_s',
   quality_preset: 'balanced',
@@ -277,6 +285,8 @@ const state = {
   depReport: null as DependencyReport | null,
   depProgress: null as DepProgressEvent | null,
   depBusy: false,
+  updateInfo: null as UpdateInfo | null,
+  checkingUpdate: false,
   artwork: {} as Record<string, ArtworkPayload>,
   modsText: 'Click Refresh to scan loaded mods and hooks.',
   modsCount: 0,
@@ -1048,6 +1058,27 @@ function renderSystem(): string {
 
     <div class="card">
       <div class="card-title">
+        <span>Updates ${
+          state.updateInfo?.update_available
+            ? `<span class="pill cyan" style="margin-inline-start:8px;">${esc(state.updateInfo.latest_version || 'New')} available</span>`
+            : state.updateInfo
+              ? `<span class="pill ok" style="margin-inline-start:8px;">v${esc(state.updateInfo.current_version)}</span>`
+              : ''
+        }</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-sm" data-action="check-updates" ${state.checkingUpdate ? 'disabled' : ''}>${state.checkingUpdate ? 'Checking…' : 'Check for Updates'}</button>
+          ${
+            state.updateInfo?.update_available && state.updateInfo.release_url
+              ? `<button class="btn btn-sm btn-primary" data-action="open-release">Download Update</button>`
+              : ''
+          }
+        </div>
+      </div>
+      <div class="card-desc" style="margin:4px 0 0;">${esc(state.updateInfo?.message || 'Checks GitHub Releases (sakfi/DarkVoid) for newer builds.')}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
         <span>Dependencies & Runtimes ${rep ? `<span class="pill ${missingCount === 0 ? 'ok' : 'warn'}" style="margin-inline-start:8px;">ok=${rep.ok}, missing=${rep.missing}, mismatch=${rep.mismatch}, total=${rep.total}</span>` : ''}</span>
         <div style="display:flex;gap:8px;">
           <button class="btn btn-sm" data-action="check-deps" ${state.depBusy ? 'disabled' : ''}>Check All</button>
@@ -1277,6 +1308,16 @@ function updateDynamicShell() {
   const dryBtn = document.querySelector<HTMLButtonElement>('.bottombar-actions [data-action="dry-run"]')
   if (dryBtn) dryBtn.disabled = !hasGame
 
+  const updBtn = document.getElementById('sidebar-update-btn') as HTMLButtonElement | null
+  if (updBtn) {
+    updBtn.disabled = state.checkingUpdate
+    updBtn.textContent = state.checkingUpdate
+      ? 'Checking…'
+      : state.updateInfo?.update_available
+        ? `Update: ${state.updateInfo.latest_version}`
+        : 'Check for Updates'
+  }
+
   requestAnimationFrame(updateNavIndicator)
 }
 
@@ -1324,6 +1365,7 @@ function render() {
             </div>
             <div class="status-card-line">${esc(state.ws?.detected_build || 'Series X 1.0.2.1 · 7952987A')}</div>
             <div class="status-card-line">${esc(state.ws?.launcher_version || 'DarkVoid v1.0.0')}</div>
+            <button class="btn btn-sm btn-ghost" data-action="check-updates" style="margin-top:6px;width:100%;font-size:11px;padding:4px 8px;" id="sidebar-update-btn">Check for Updates</button>
           </div>
         </aside>
 
@@ -1714,6 +1756,18 @@ function bindEvents() {
           state.saves = await invoke<SaveEntry[]>('list_saves')
           const bakNote = res.backup_path ? ' (existing saves backed up)' : ''
           notify(`Imported ${res.copied_files} file(s) (${formatBytes(res.total_size_bytes)})${bakNote}`)
+        } else if (action === 'check-updates') {
+          state.checkingUpdate = true
+          render()
+          try {
+            state.updateInfo = await invoke<UpdateInfo>('check_for_updates')
+            notify(state.updateInfo.message)
+          } finally {
+            state.checkingUpdate = false
+            render()
+          }
+        } else if (action === 'open-release' && state.updateInfo?.release_url) {
+          await invoke('open_release_url', { url: state.updateInfo.release_url })
         } else if (action === 'check-deps') {
           state.depBusy = true
           render()

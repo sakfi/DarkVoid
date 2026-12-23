@@ -1376,6 +1376,105 @@ fn run_benchmark(console: String, sweep: Option<String>, mock: bool) -> String {
     run_capture(&cli, &refs)
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub latest_version: Option<String>,
+    pub update_available: bool,
+    pub release_url: Option<String>,
+    pub message: String,
+}
+
+fn parse_semver(v: &str) -> (u32, u32, u32) {
+    let clean = v.trim().trim_start_matches('v').trim_start_matches('V');
+    let mut parts = clean.split('.').map(|s| s.parse::<u32>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+#[tauri::command]
+fn check_for_updates() -> UpdateInfo {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let script = "$ErrorActionPreference='Stop'; try { $r = Invoke-RestMethod -Uri 'https://api.github.com/repos/sakfi/DarkVoid/releases/latest' -Headers @{ 'User-Agent'='DarkVoid-Launcher' } -TimeoutSec 10; @{ tag=$r.tag_name; url=$r.html_url; name=$r.name } | ConvertTo-Json -Compress } catch { if ($_.Exception.Response.StatusCode.value__ -eq 404) { 'NONE' } else { 'ERR:' + $_.Exception.Message } }";
+    let out = silent_command("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .output();
+
+    let Ok(output) = out else {
+        return UpdateInfo {
+            current_version: current,
+            latest_version: None,
+            update_available: false,
+            release_url: None,
+            message: "Unable to launch update check.".into(),
+        };
+    };
+
+    let raw = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if raw == "NONE" || raw.is_empty() {
+        return UpdateInfo {
+            current_version: current,
+            latest_version: None,
+            update_available: false,
+            release_url: Some("https://github.com/sakfi/DarkVoid/releases".into()),
+            message: "No published GitHub release yet.".into(),
+        };
+    }
+    if let Some(err) = raw.strip_prefix("ERR:") {
+        return UpdateInfo {
+            current_version: current,
+            latest_version: None,
+            update_available: false,
+            release_url: None,
+            message: format!("Update check failed: {err}"),
+        };
+    }
+
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+        let tag = val.get("tag").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let url = val
+            .get("url")
+            .and_then(|v| v.as_str())
+            .unwrap_or("https://github.com/sakfi/DarkVoid/releases")
+            .to_string();
+        let newer = !tag.is_empty() && parse_semver(&tag) > parse_semver(&current);
+        return UpdateInfo {
+            current_version: current.clone(),
+            latest_version: if tag.is_empty() { None } else { Some(tag.clone()) },
+            update_available: newer,
+            release_url: Some(url),
+            message: if newer {
+                format!("Update available: {tag} (current v{current})")
+            } else {
+                format!("You are up to date (v{current}).")
+            },
+        };
+    }
+
+    UpdateInfo {
+        current_version: current,
+        latest_version: None,
+        update_available: false,
+        release_url: None,
+        message: "Unexpected response from GitHub API.".into(),
+    }
+}
+
+#[tauri::command]
+fn open_release_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/sakfi/DarkVoid") {
+        return Err("Refusing to open non-repository URL.".into());
+    }
+    silent_command("cmd")
+        .args(["/c", "start", "", &url])
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 fn open_folder(target: String) -> Result<(), String> {
     ensure_portable_dirs();
@@ -1445,6 +1544,8 @@ fn main() {
             run_dxcache_status,
             run_verify_runtimes,
             run_benchmark,
+            check_for_updates,
+            open_release_url,
             open_folder,
         ])
         .run(tauri::generate_context!())
