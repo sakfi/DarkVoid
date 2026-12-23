@@ -120,6 +120,7 @@ interface LibraryState {
 }
 
 interface WarmupState {
+  status: 'warmed' | 'needs_warmup' | 'running' | 'error'
   mode: string
   include_shaders: boolean
   include_pipelines: boolean
@@ -133,6 +134,7 @@ interface WarmupState {
   missing_shaders: number
   elapsed_secs: number
   stage: string
+  error_detail: string
   last_updated: string
 }
 
@@ -343,13 +345,14 @@ function estimateVramGb(cfg: GraphicsConfig): number {
 }
 
 function isWarmupFullyReady(): boolean {
-  if (!state.warmup || !state.ws || !state.hw) return false
-  return (
-    state.warmup.shaders_ready &&
-    state.warmup.pipelines_ready &&
-    state.warmup.build_digest === state.ws.build_digest &&
-    (state.hw.driver_version === 'unknown' || state.warmup.gpu_driver === state.hw.driver_version)
-  )
+  return state.warmup?.status === 'warmed'
+}
+
+function warmupDotClass(): string {
+  const s = state.warmup?.status
+  if (s === 'warmed') return 'ok'
+  if (s === 'running') return 'cyan'
+  return 'warn'
 }
 
 function activeProfileSummary(): string {
@@ -572,40 +575,49 @@ function renderLibrary(): string {
 
 function renderWarmup(): string {
   const w = state.warmup
-  const ready = isWarmupFullyReady()
+  const status = w?.status || 'needs_warmup'
+  const pillClass = status === 'warmed' ? 'ok' : status === 'running' ? 'cyan' : 'warn'
+  const pillText =
+    status === 'warmed'
+      ? 'Ready'
+      : status === 'running'
+        ? 'Warming up…'
+        : status === 'error'
+          ? 'Error'
+          : 'Needs Warm-up'
   return `
     <div class="page-header">
       <div>
         <div class="page-title">Warm-up</div>
-        <div class="page-sub">Pre-cache Shaders & D3D12 PSO Pipelines before launch so DarkVoid boots straight from warm cache.</div>
+        <div class="page-sub">Sync &amp; validate real DXIL shaders and pipeline cache inside your configured DarkVoid data folder.</div>
       </div>
-      <span class="pill ${ready ? 'ok' : 'warn'}">
-        <span class="dot ${ready ? 'ok' : 'warn'}"></span>
-        ${ready ? 'Shaders & Pipelines Ready' : 'Needs Warm-up'}
+      <span class="pill ${pillClass}">
+        <span class="dot ${warmupDotClass()}"></span>
+        ${pillText}
       </span>
     </div>
 
     <div class="grid-2">
       <div class="card">
-        <div class="card-title">Targets & Mode</div>
+        <div class="card-title">Targets & Mode <button class="btn btn-sm btn-ghost" data-action="goto-paths">Change Paths</button></div>
         <div class="setting-row">
           <div class="setting-label-wrap">
             <div class="setting-label">Shaders (DXIL / shader-replace / cut)</div>
-            <div class="setting-hint">${esc(state.ws?.shaders_dir || 'data\\shaders')}</div>
+            <div class="setting-hint">${esc(state.paths?.shaders_dir || state.ws?.shaders_dir || '')}</div>
           </div>
           <input type="checkbox" class="toggle" id="wu-shaders" ${w?.include_shaders !== false ? 'checked' : ''} />
         </div>
         <div class="setting-row">
           <div class="setting-label-wrap">
-            <div class="setting-label">Pipelines (D3D12 PSO Cache)</div>
-            <div class="setting-hint">${esc(state.ws?.pipelines_dir || 'data\\cache\\pipelines')}</div>
+            <div class="setting-label">Pipelines (PSO Cache Directory)</div>
+            <div class="setting-hint">${esc(state.paths?.pipelines_dir || state.ws?.pipelines_dir || '')}</div>
           </div>
           <input type="checkbox" class="toggle" id="wu-pipelines" ${w?.include_pipelines !== false ? 'checked' : ''} />
         </div>
         <div class="setting-row">
           <div class="setting-label-wrap">
             <div class="setting-label">Warm-up Mode</div>
-            <div class="setting-hint">Essential (fast) or Complete (full pass)</div>
+            <div class="setting-hint">Essential (core DXIL) or Complete (includes cut toggles)</div>
           </div>
           <select class="select" id="wu-mode">
             <option value="essential" ${w?.mode !== 'complete' ? 'selected' : ''}>Essential</option>
@@ -613,19 +625,20 @@ function renderWarmup(): string {
           </select>
         </div>
         <div style="display:flex;gap:8px;margin-top:12px;">
-          <button class="btn btn-primary" data-action="warmup-run">Warm Up Now</button>
-          <button class="btn" data-action="warmup-verify">Verify</button>
-          <button class="btn btn-ghost" data-action="warmup-rebuild">Rebuild</button>
+          <button class="btn btn-primary" data-action="warmup-run" ${status === 'running' ? 'disabled' : ''}>Warm Up Now</button>
+          <button class="btn" data-action="warmup-verify" ${status === 'running' ? 'disabled' : ''}>Verify</button>
+          <button class="btn btn-ghost" data-action="warmup-rebuild" ${status === 'running' ? 'disabled' : ''}>Rebuild</button>
         </div>
       </div>
 
       <div class="card">
         <div class="card-title">Current Stage</div>
-        <div class="card-desc">${esc(w?.stage || 'Idle')}</div>
+        <div class="card-desc">${esc(w?.stage || 'Needs Warm-up')}</div>
+        ${w?.error_detail ? `<div style="color:var(--danger);font-size:12px;margin-bottom:10px;">${esc(w.error_detail)}</div>` : ''}
         <div class="grid-2" style="gap:10px;">
           <div class="metric-box">
             <div class="metric-label">Translated</div>
-            <div class="metric-value">${esc(w?.translated ?? state.ws?.shader_count ?? 97)}</div>
+            <div class="metric-value">${esc(w?.translated ?? 0)}</div>
           </div>
           <div class="metric-box">
             <div class="metric-label">Cached</div>
@@ -1284,7 +1297,7 @@ function updateDynamicShell() {
     if (labelEl) labelEl.textContent = t(NAV_LABELS[id])
     if (id === 'warmup') {
       const dot = btn.querySelector('.dot')
-      if (dot) dot.className = `dot ${ready ? 'ok' : 'warn'}`
+      if (dot) dot.className = `dot ${warmupDotClass()}`
     } else if (id === 'mods') {
       const badge = btn.querySelector('.nav-badge')
       if (badge) badge.textContent = String(state.modsCount)
@@ -1868,6 +1881,10 @@ async function bootstrap() {
     try {
       await listen<DepProgressEvent>('deps-progress', (ev) => {
         state.depProgress = ev.payload
+        render()
+      })
+      await listen<WarmupState>('warmup-progress', (ev) => {
+        state.warmup = ev.payload
         render()
       })
     } catch {

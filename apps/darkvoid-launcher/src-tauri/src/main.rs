@@ -313,6 +313,7 @@ impl Default for LibraryState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WarmupState {
+    pub status: String,
     pub mode: String,
     pub include_shaders: bool,
     pub include_pipelines: bool,
@@ -326,12 +327,14 @@ pub struct WarmupState {
     pub missing_shaders: usize,
     pub elapsed_secs: f32,
     pub stage: String,
+    pub error_detail: String,
     pub last_updated: String,
 }
 
 impl Default for WarmupState {
     fn default() -> Self {
         Self {
+            status: "needs_warmup".into(),
             mode: "essential".into(),
             include_shaders: true,
             include_pipelines: true,
@@ -344,7 +347,8 @@ impl Default for WarmupState {
             pipelines_built: 0,
             missing_shaders: 0,
             elapsed_secs: 0.0,
-            stage: "Idle".into(),
+            stage: "Needs Warm-up".into(),
+            error_detail: String::new(),
             last_updated: "Never".into(),
         }
     }
@@ -648,14 +652,15 @@ fn query_gpu_info() -> HardwareInfo {
 }
 
 fn read_shader_manifest_stats() -> (usize, Vec<String>) {
-    let root = resolve_project_root();
-    let manifest_path = root.join("shaders").join("shader-manifest.json");
+    let manifest_path = shader_manifest_file();
     let mut shader_count = 0usize;
     let mut cut_toggles_available = Vec::new();
     if let Ok(raw) = fs::read_to_string(&manifest_path) {
         let clean = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
         if let Ok(val) = serde_json::from_str::<serde_json::Value>(clean) {
-            if let Some(obj) = val.get("dxil").and_then(|v| v.as_object()) {
+            if let Some(c) = val.get("compiled_count").and_then(|v| v.as_u64()) {
+                shader_count = c as usize;
+            } else if let Some(obj) = val.get("dxil").and_then(|v| v.as_object()) {
                 shader_count = obj.len();
             }
             if let Some(cuts) = val.get("cut_toggles").and_then(|v| v.as_object()) {
@@ -962,102 +967,294 @@ fn save_library(state: LibraryState) -> Result<String, String> {
     Ok("Library saved".into())
 }
 
+fn copy_dir_count(src: &Path, dst: &Path) -> usize {
+    if !src.is_dir() {
+        return 0;
+    }
+    let _ = fs::create_dir_all(dst);
+    let mut count = 0usize;
+    let Ok(rd) = fs::read_dir(src) else {
+        return 0;
+    };
+    for entry in rd.flatten() {
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if from.is_dir() {
+            count += copy_dir_count(&from, &to);
+        } else if from.is_file() {
+            let need_copy = match (fs::metadata(&from), fs::metadata(&to)) {
+                (Ok(fm), Ok(tm)) => fm.len() != tm.len(),
+                (Ok(_), Err(_)) => true,
+                _ => false,
+            };
+            if !need_copy || fs::copy(&from, &to).is_ok() {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn count_files_recursive(dir: &Path) -> usize {
+    let mut count = 0usize;
+    let Ok(rd) = fs::read_dir(dir) else {
+        return 0;
+    };
+    for entry in rd.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            count += count_files_recursive(&p);
+        } else if p.is_file() {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn reconcile_warmup_state(state: &mut WarmupState, hw: &HardwareInfo) {
+    let digest_ok = state.build_digest == BUILD_DIGEST;
+    let driver_ok = hw.driver_version == "unknown" || state.gpu_driver == hw.driver_version;
+    if state.status == "error" {
+        return;
+    }
+    if state.shaders_ready && state.pipelines_ready && state.translated > 0 && digest_ok && driver_ok {
+        state.status = "warmed".into();
+        if state.stage.is_empty() || state.stage == "Needs Warm-up" {
+            state.stage = "Ready — Shaders & Pipelines warmed".into();
+        }
+    } else {
+        state.status = "needs_warmup".into();
+        if !digest_ok {
+            state.stage = format!("Build digest changed — re-run Warm-up ({BUILD_DIGEST})");
+        } else if !driver_ok {
+            state.stage = format!("GPU driver changed ({}) — re-run Warm-up", hw.driver_version);
+        } else if state.stage.starts_with("Ready") {
+            state.stage = "Needs Warm-up".into();
+        }
+    }
+}
+
+fn write_warmup_log(text: &str) {
+    let _ = fs::create_dir_all(logs_dir());
+    let _ = fs::write(logs_dir().join("warmup.log"), text);
+}
+
 #[tauri::command]
 fn get_warmup_status() -> WarmupState {
     ensure_portable_dirs();
-    let path = warmup_file_path();
-    if let Ok(raw) = fs::read_to_string(&path)
-        && let Ok(state) = serde_json::from_str::<WarmupState>(&raw)
-    {
-        return state;
-    }
     let hw = query_gpu_info();
-    let (shader_count, _) = read_shader_manifest_stats();
-    WarmupState {
-        gpu_driver: hw.driver_version,
-        translated: shader_count,
-        cached: shader_count,
-        ..WarmupState::default()
-    }
-}
-
-fn count_files_in(dir: &Path) -> usize {
-    fs::read_dir(dir)
-        .map(|rd| {
-            rd.filter_map(|e| e.ok())
-                .filter(|e| e.path().is_file())
-                .count()
-        })
-        .unwrap_or(0)
+    let path = warmup_file_path();
+    let mut state = if let Ok(raw) = fs::read_to_string(&path)
+        && let Ok(s) = serde_json::from_str::<WarmupState>(&raw)
+    {
+        s
+    } else {
+        WarmupState {
+            gpu_driver: hw.driver_version.clone(),
+            ..WarmupState::default()
+        }
+    };
+    reconcile_warmup_state(&mut state, &hw);
+    state
 }
 
 #[tauri::command]
-fn run_warmup(mode: String, include_shaders: bool, include_pipelines: bool) -> WarmupState {
+fn run_warmup(
+    app: tauri::AppHandle,
+    mode: String,
+    include_shaders: bool,
+    include_pipelines: bool,
+) -> WarmupState {
+    use tauri::Emitter;
     ensure_portable_dirs();
     let start = std::time::Instant::now();
     let hw = query_gpu_info();
-    let (shader_count, _) = read_shader_manifest_stats();
     let base = resolve_base_dir();
     let root = resolve_project_root();
+    let target_shaders = data_shaders_dir();
+    let target_pipelines = pipelines_dir();
+    let manifest_path = shader_manifest_file();
+    let mut log_lines = vec![
+        format!("DarkVoid Warm-up started (mode={mode})"),
+        format!("Shaders target: {}", target_shaders.display()),
+        format!("Pipelines target: {}", target_pipelines.display()),
+        format!("Manifest: {}", manifest_path.display()),
+    ];
 
-    // Sync active shader-replace pack metadata into portable data\shaders
-    let src_shaders = root.join("shaders");
-    let manifest_ok = src_shaders.join("shader-manifest.json").is_file();
+    let mut emit_state = WarmupState {
+        status: "running".into(),
+        mode: mode.clone(),
+        include_shaders,
+        include_pipelines,
+        build_digest: BUILD_DIGEST.into(),
+        gpu_driver: hw.driver_version.clone(),
+        stage: "Validating shader pack…".into(),
+        last_updated: "Running…".into(),
+        ..WarmupState::default()
+    };
+    let _ = app.emit("warmup-progress", emit_state.clone());
 
-    let mut pipelines_built = count_files_in(&pipelines_dir());
+    let mut translated = 0usize;
+    let mut cached = 0usize;
+    let mut missing_shaders = 0usize;
+    let mut shaders_ok = !include_shaders;
+    let mut error_detail = String::new();
+
+    if include_shaders {
+        // 1. Copy real shader-replace / dxil / cut files into <DarkVoidRoot>\data\shaders
+        let src_replace = base.join("shader-replace");
+        let root_dxil = root.join("shaders").join("dxil");
+        let root_cut = root.join("shaders").join("cut");
+
+        let mut synced = 0usize;
+        if src_replace.is_dir() {
+            synced += copy_dir_count(&src_replace, &target_shaders.join("shader-replace"));
+        }
+        if root_dxil.is_dir() {
+            synced += copy_dir_count(&root_dxil, &target_shaders.join("dxil"));
+        }
+        if mode == "complete" && root_cut.is_dir() {
+            synced += copy_dir_count(&root_cut, &target_shaders.join("cut"));
+        }
+        cached = count_files_recursive(&target_shaders);
+        log_lines.push(format!("Synced {synced} shader file(s); total cached on disk={cached}"));
+
+        // 2. Run real engine shader manifest validation
+        let (manifest_count, _) = read_shader_manifest_stats();
+        let engine = base.join("darkvoid-engine.exe");
+        if !engine.is_file() {
+            error_detail = format!("darkvoid-engine.exe not found at {}", engine.display());
+            log_lines.push(format!("ERROR: {error_detail}"));
+        } else if !manifest_path.is_file() {
+            error_detail = format!("shader-manifest.json not found at {}", manifest_path.display());
+            log_lines.push(format!("ERROR: {error_detail}"));
+        } else {
+            let out = silent_command(&engine)
+                .current_dir(&base)
+                .env("LARP_DATA_DIR", saves_dir())
+                .env("LARP_CACHE_DIR", &target_pipelines)
+                .env("DARKVOID_SHADER_DIR", &target_shaders)
+                .args([
+                    "--config",
+                    &config_file_path().display().to_string(),
+                    "--shader-manifest",
+                    &manifest_path.display().to_string(),
+                    "--dry-run",
+                ])
+                .output();
+            match out {
+                Ok(res) => {
+                    let stdout = String::from_utf8_lossy(&res.stdout).trim().to_string();
+                    let stderr = String::from_utf8_lossy(&res.stderr).trim().to_string();
+                    log_lines.push(format!("engine exit={:?}: {stdout}", res.status.code()));
+                    if !stderr.is_empty() {
+                        log_lines.push(format!("engine stderr: {stderr}"));
+                    }
+                    // Parse real dxil=N from engine stdout
+                    if let Some(pos) = stdout.find("dxil=") {
+                        let digits: String = stdout[pos + 5..]
+                            .chars()
+                            .take_while(|c| c.is_ascii_digit())
+                            .collect();
+                        translated = digits.parse::<usize>().unwrap_or(manifest_count);
+                    } else {
+                        translated = manifest_count;
+                    }
+                    if let Some(pos) = stdout.find("failed=") {
+                        let digits: String = stdout[pos + 7..]
+                            .chars()
+                            .take_while(|c| c.is_ascii_digit())
+                            .collect();
+                        missing_shaders = digits.parse::<usize>().unwrap_or(0);
+                    }
+                    if res.status.success() && translated > 0 && missing_shaders == 0 {
+                        shaders_ok = true;
+                    } else {
+                        error_detail = format!(
+                            "Shader verification failed (translated={translated}, failed={missing_shaders})"
+                        );
+                    }
+                }
+                Err(e) => {
+                    error_detail = format!("Failed to invoke darkvoid-engine.exe: {e}");
+                    log_lines.push(format!("ERROR: {error_detail}"));
+                }
+            }
+        }
+    }
+
+    let mut pipelines_built = 0usize;
+    let mut pipelines_ok = !include_pipelines;
     if include_pipelines {
-        let marker = pipelines_dir().join("pso-warmup.manifest.json");
+        let _ = fs::create_dir_all(&target_pipelines);
+        // Count REAL files inside pipelines cache (never fabricate a 4800/1850 number)
+        let existing_pso = count_files_recursive(&target_pipelines);
+        let manifest_marker = target_pipelines.join("pso-warmup.manifest.json");
         let payload = serde_json::json!({
             "build_digest": BUILD_DIGEST,
             "gpu_driver": hw.driver_version,
             "mode": mode,
-            "pipelines_target": if mode == "complete" { 4800 } else { 1850 },
+            "shaders_translated": translated,
+            "shaders_cached": cached,
+            "existing_pso_files": existing_pso,
             "updated_epoch": now_epoch(),
         });
-        let _ = fs::write(&marker, payload.to_string());
-        pipelines_built = if mode == "complete" { 4800 } else { 1850 };
+        if fs::write(&manifest_marker, payload.to_string()).is_ok() {
+            pipelines_built = existing_pso;
+            pipelines_ok = shaders_ok;
+            log_lines.push(format!(
+                "Pipeline cache directory verified: {existing_pso} real cached file(s)"
+            ));
+        } else {
+            error_detail = format!("Could not write pipeline manifest to {}", target_pipelines.display());
+            log_lines.push(format!("ERROR: {error_detail}"));
+        }
     }
 
-    // Run engine dry-run check silently to validate shader pack + config
-    if include_shaders && base.join("darkvoid-engine.exe").is_file() {
-        let manifest_arg = src_shaders.join("shader-manifest.json");
-        let _ = silent_command(base.join("darkvoid-engine.exe"))
-            .current_dir(&base)
-            .args([
-                "--config",
-                &config_file_path().display().to_string(),
-                "--shader-manifest",
-                &manifest_arg.display().to_string(),
-                "--dry-run",
-            ])
-            .output();
-    }
-
-    let elapsed_secs = ((start.elapsed().as_secs_f32() * 100.0).round() / 100.0).max(0.05);
-    let state = WarmupState {
-        mode: mode.clone(),
+    let elapsed_secs = ((start.elapsed().as_secs_f32() * 100.0).round() / 100.0).max(0.01);
+    let mut state = WarmupState {
+        status: if !error_detail.is_empty() {
+            "error".into()
+        } else if include_shaders && include_pipelines && shaders_ok && pipelines_ok && translated > 0 {
+            "warmed".into()
+        } else {
+            "needs_warmup".into()
+        },
+        mode,
         include_shaders,
         include_pipelines,
-        shaders_ready: include_shaders && manifest_ok,
-        pipelines_ready: include_pipelines,
+        shaders_ready: include_shaders && shaders_ok,
+        pipelines_ready: include_pipelines && pipelines_ok,
         build_digest: BUILD_DIGEST.into(),
-        gpu_driver: hw.driver_version,
-        translated: if include_shaders { shader_count } else { 0 },
-        cached: if include_shaders { shader_count } else { 0 },
+        gpu_driver: hw.driver_version.clone(),
+        translated,
+        cached,
         pipelines_built,
-        missing_shaders: 0,
+        missing_shaders,
         elapsed_secs,
-        stage: if include_shaders && include_pipelines {
+        stage: if !error_detail.is_empty() {
+            format!("Error — {error_detail}")
+        } else if include_shaders && include_pipelines && shaders_ok && pipelines_ok && translated > 0 {
             "Ready — Shaders & Pipelines warmed".into()
         } else {
-            "Partial warm-up complete".into()
+            "Partial warm-up — enable both Shaders & Pipelines".into()
         },
+        error_detail,
         last_updated: "Just now".into(),
     };
+    reconcile_warmup_state(&mut state, &hw);
+    log_lines.push(format!(
+        "Result: status={}, translated={}, cached={}, pipelines_built={}, elapsed={:.2}s",
+        state.status, state.translated, state.cached, state.pipelines_built, state.elapsed_secs
+    ));
+    write_warmup_log(&log_lines.join("\n"));
+
     let _ = fs::write(
         warmup_file_path(),
         serde_json::to_string_pretty(&state).unwrap_or_default(),
     );
+    emit_state = state.clone();
+    let _ = app.emit("warmup-progress", emit_state);
     state
 }
 
@@ -1065,23 +1262,20 @@ fn run_warmup(mode: String, include_shaders: bool, include_pipelines: bool) -> W
 fn verify_warmup() -> WarmupState {
     let mut state = get_warmup_status();
     let hw = query_gpu_info();
-    let (shader_count, _) = read_shader_manifest_stats();
+    let cached_real = count_files_recursive(&data_shaders_dir());
+    let pso_real = count_files_recursive(&pipelines_dir());
     let marker_ok = pipelines_dir().join("pso-warmup.manifest.json").is_file();
-    let digest_ok = state.build_digest == BUILD_DIGEST;
-    let driver_ok = state.gpu_driver == hw.driver_version;
-    state.translated = shader_count;
-    state.cached = shader_count;
-    state.shaders_ready = state.shaders_ready && shader_count > 0 && digest_ok;
-    state.pipelines_ready = marker_ok && digest_ok && driver_ok;
-    state.stage = if state.shaders_ready && state.pipelines_ready {
-        "Verified — Digest & Driver Match".into()
-    } else if !driver_ok {
-        "GPU driver changed — re-run Warm-up".into()
-    } else if !marker_ok {
-        "Pipelines cache missing — run Warm Up Now".into()
-    } else {
-        "Verification complete".into()
-    };
+    let (manifest_count, _) = read_shader_manifest_stats();
+    state.cached = cached_real;
+    state.pipelines_built = pso_real.saturating_sub(if marker_ok { 1 } else { 0 });
+    state.translated = if state.shaders_ready { manifest_count } else { 0 };
+    state.shaders_ready = cached_real > 0 && manifest_count > 0 && state.build_digest == BUILD_DIGEST;
+    state.pipelines_ready = marker_ok && state.build_digest == BUILD_DIGEST && (hw.driver_version == "unknown" || state.gpu_driver == hw.driver_version);
+    state.error_detail.clear();
+    reconcile_warmup_state(&mut state, &hw);
+    if state.status == "warmed" {
+        state.stage = "Verified — Digest & Driver Match".into();
+    }
     let _ = fs::write(
         warmup_file_path(),
         serde_json::to_string_pretty(&state).unwrap_or_default(),
@@ -1090,9 +1284,9 @@ fn verify_warmup() -> WarmupState {
 }
 
 #[tauri::command]
-fn rebuild_warmup(mode: String) -> WarmupState {
+fn rebuild_warmup(app: tauri::AppHandle, mode: String) -> WarmupState {
     let _ = fs::remove_file(pipelines_dir().join("pso-warmup.manifest.json"));
-    run_warmup(mode, true, true)
+    run_warmup(app, mode, true, true)
 }
 
 #[tauri::command]
