@@ -38,11 +38,6 @@ const MANIFEST: &[ManifestItem] = &[
     ManifestItem { id: "sdl3", name: "SDL3 Runtime", group: "SDL3", rel: r"SDL3.dll", alt: &[r"native\SDL3.dll"], version: "3.4.22.0", sha256: "6cffcf8abea2d0368ac7685e1e9bdf02a4f8d02bc33f623801f5898de70c9aa1", optional: false },
 ];
 
-const FALLBACK_ROOTS: &[&str] = &[
-    r"D:\Grand Theft Auto VI\Kelvaroq",
-    r"D:\Grand Theft Auto VI\vodka",
-];
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DependencyRow {
     pub id: String,
@@ -196,9 +191,8 @@ fn find_in_dir(base: &Path, item: &ManifestItem) -> Option<PathBuf> {
     None
 }
 
-fn find_verified_fallback(item: &ManifestItem) -> Option<PathBuf> {
-    for root in FALLBACK_ROOTS {
-        let root_path = Path::new(root);
+fn find_verified_fallback(item: &ManifestItem, fallback_dirs: &[PathBuf]) -> Option<PathBuf> {
+    for root_path in fallback_dirs {
         if !root_path.is_dir() {
             continue;
         }
@@ -238,7 +232,11 @@ fn check_prereqs(driver_version: &str) -> Vec<PrereqRow> {
     ]
 }
 
-pub fn check_dependencies(dist_dir: &Path, driver_version: &str) -> DependencyReport {
+pub fn check_dependencies(
+    dist_dir: &Path,
+    driver_version: &str,
+    fallback_dirs: &[PathBuf],
+) -> DependencyReport {
     let mut rows = Vec::with_capacity(MANIFEST.len());
     let mut ok = 0usize;
     let mut missing = 0usize;
@@ -267,7 +265,7 @@ pub fn check_dependencies(dist_dir: &Path, driver_version: &str) -> DependencyRe
             },
         };
         let local_fallback_available =
-            status != "ok" && find_verified_fallback(item).is_some();
+            status != "ok" && find_verified_fallback(item, fallback_dirs).is_some();
 
         rows.push(DependencyRow {
             id: item.id.to_string(),
@@ -297,6 +295,7 @@ pub fn install_missing_dependencies(
     app: &AppHandle,
     dist_dir: &Path,
     driver_version: &str,
+    fallback_dirs: &[PathBuf],
     ids: Vec<String>,
 ) -> Result<DependencyReport, String> {
     let targets: Vec<&ManifestItem> = if ids.is_empty() {
@@ -330,7 +329,7 @@ pub fn install_missing_dependencies(
             },
         );
 
-        let src = find_verified_fallback(item).ok_or_else(|| {
+        let src = find_verified_fallback(item, fallback_dirs).ok_or_else(|| {
             let _ = app.emit(
                 "deps-progress",
                 DepProgressEvent {
@@ -385,5 +384,5 @@ pub fn install_missing_dependencies(
         );
     }
 
-    Ok(check_dependencies(dist_dir, driver_version))
+    Ok(check_dependencies(dist_dir, driver_version, fallback_dirs))
 }

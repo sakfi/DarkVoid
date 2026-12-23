@@ -168,6 +168,20 @@ interface WorkspaceInfo {
   default_game_exists: boolean
 }
 
+interface LauncherPaths {
+  data_dir: string
+  saves_dir: string
+  shaders_dir: string
+  pipelines_dir: string
+  zlib_cache_dir: string
+  artwork_dir: string
+  mods_dir: string
+  logs_dir: string
+  runtime_dir: string
+  shader_manifest_path: string
+  fallback_sdk_dirs: string[]
+}
+
 interface SaveEntry {
   name: string
   size_bytes: number
@@ -249,6 +263,7 @@ const state = {
   themeId: localStorage.getItem('darkvoid.theme') || DEFAULT_THEME_ID,
   locale: localStorage.getItem('darkvoid.locale') || 'en',
   ws: null as WorkspaceInfo | null,
+  paths: null as LauncherPaths | null,
   hw: null as HardwareInfo | null,
   cfg: null as GraphicsConfig | null,
   cfgUndo: null as GraphicsConfig | null,
@@ -915,7 +930,7 @@ function renderSaves(): string {
     <div class="page-header">
       <div>
         <div class="page-title">Saves</div>
-        <div class="page-sub">Portable root storage: ${esc(state.ws?.saves_dir || 'data\\save')}</div>
+        <div class="page-sub">Saves location: ${esc(state.paths?.saves_dir || state.ws?.saves_dir || '')} <button class="btn btn-sm btn-ghost" data-action="goto-paths" style="margin-inline-start:6px;padding:2px 8px;">Change</button></div>
       </div>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-primary" data-action="open-import-saves">Import Saves</button>
@@ -1090,7 +1105,48 @@ function renderSystem(): string {
       }
     </div>
 
-    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">
+          <span>Storage &amp; Locations</span>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-sm btn-ghost" data-action="reset-paths">Reset Defaults</button>
+            <button class="btn btn-sm btn-primary" data-action="save-paths">Save Locations</button>
+          </div>
+        </div>
+        <div class="card-desc">Every folder below is configurable and stored in <code>paths.json</code> beside <code>DarkVoid.exe</code> (no hardcoded drive paths).</div>
+        ${
+          state.paths
+            ? (
+                [
+                  ['data_dir', 'Data Root', 'data'],
+                  ['saves_dir', 'Saves (LARP_DATA_DIR)', 'save'],
+                  ['shaders_dir', 'Shaders Folder', 'shaders'],
+                  ['pipelines_dir', 'Pipeline (PSO) Cache', 'pipelines'],
+                  ['zlib_cache_dir', 'Zlib / DirectStorage Cache', 'zlib'],
+                  ['artwork_dir', 'Artwork Cache', 'artwork'],
+                  ['mods_dir', 'Mods Folder', 'mods'],
+                  ['logs_dir', 'Logs Folder', 'logs'],
+                  ['runtime_dir', 'Runtime / SDK Folder', 'dist'],
+                ] as [keyof LauncherPaths, string, string][]
+              )
+                .map(
+                  ([key, label, openTarget]) => `
+                  <div class="setting-row" style="gap:8px;">
+                    <div class="setting-label" style="min-width:190px;font-size:12px;">${esc(label)}</div>
+                    <input class="input" style="flex:1;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;" data-path-key="${esc(key)}" value="${esc(String(state.paths![key] ?? ''))}" />
+                    <button class="btn btn-sm" data-browse-path="${esc(key)}">Browse…</button>
+                    <button class="btn btn-sm btn-ghost" data-action="open-folder" data-target="${esc(openTarget)}">Open</button>
+                  </div>`,
+                )
+                .join('')
+            : '<div class="card-desc">Loading paths…</div>'
+        }
+        <div class="setting-row" style="gap:8px;margin-top:6px;">
+          <div class="setting-label" style="min-width:190px;font-size:12px;">Verified SDK Fallback Dirs</div>
+          <input class="input" style="flex:1;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;" id="fallback-sdk-input" placeholder="Optional comma-separated folders checked by SHA-256" value="${esc((state.paths?.fallback_sdk_dirs ?? []).join(', '))}" />
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-title">Appearance & Language</div>
         <div class="setting-row">
@@ -1106,18 +1162,6 @@ function renderSystem(): string {
           </select>
         </div>
       </div>
-
-      <div class="card">
-        <div class="card-title">Portable Root Storage</div>
-        <div class="setting-hint" style="margin-bottom:8px;">${esc(state.ws?.data_dir || 'data')}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button class="btn btn-sm" data-action="open-folder" data-target="save">data\\save</button>
-          <button class="btn btn-sm" data-action="open-folder" data-target="shaders">data\\shaders</button>
-          <button class="btn btn-sm" data-action="open-folder" data-target="pipelines">data\\cache\\pipelines</button>
-          <button class="btn btn-sm" data-action="open-folder" data-target="dist">dist</button>
-        </div>
-      </div>
-    </div>
 
     <div class="card">
       <div class="card-title">NVIDIA Profile & DXCache Trimmer
@@ -1503,6 +1547,40 @@ function bindEvents() {
     }
   })
 
+  document.querySelectorAll<HTMLInputElement>('[data-path-key]').forEach((el) => {
+    el.oninput = () => {
+      if (!state.paths) return
+      const key = el.dataset.pathKey as keyof LauncherPaths
+      if (key !== 'fallback_sdk_dirs') {
+        ;(state.paths[key] as string) = el.value
+      }
+    }
+  })
+
+  const fbInput = document.getElementById('fallback-sdk-input') as HTMLInputElement | null
+  if (fbInput) {
+    fbInput.oninput = () => {
+      if (!state.paths) return
+      state.paths.fallback_sdk_dirs = fbInput.value
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-browse-path]').forEach((el) => {
+    el.onclick = async () => {
+      if (!state.paths) return
+      const key = el.dataset.browsePath as keyof LauncherPaths
+      if (key === 'fallback_sdk_dirs') return
+      const picked = await open({ directory: true, multiple: false, title: `Select ${String(key)}` })
+      if (typeof picked === 'string' && picked) {
+        ;(state.paths[key] as string) = picked
+        render()
+      }
+    }
+  })
+
   document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
     btn.onclick = async () => {
       const action = btn.dataset.action!
@@ -1516,6 +1594,20 @@ function bindEvents() {
         } else if (action === 'toggle-adv') {
           state.showAdvancedGpu = !state.showAdvancedGpu
           render()
+        } else if (action === 'goto-paths') {
+          state.tab = 'system'
+          render()
+        } else if (action === 'save-paths' && state.paths) {
+          state.paths = await invoke<LauncherPaths>('save_paths_config', { paths: state.paths })
+          state.ws = await invoke<WorkspaceInfo>('get_workspace_info')
+          state.saves = await invoke<SaveEntry[]>('list_saves')
+          state.depReport = await invoke<DependencyReport>('check_dependencies')
+          notify('Saved custom storage & folder locations')
+        } else if (action === 'reset-paths') {
+          state.paths = await invoke<LauncherPaths>('reset_paths_config')
+          state.ws = await invoke<WorkspaceInfo>('get_workspace_info')
+          state.saves = await invoke<SaveEntry[]>('list_saves')
+          notify('Reset all locations to portable defaults')
         } else if (action === 'open-folder') {
           await invoke('open_folder', { target: btn.dataset.target || 'dist' })
         } else if (action === 'save-cfg' && state.cfg) {
@@ -1696,8 +1788,9 @@ async function bootstrap() {
   await setLocale(state.locale)
   render()
   try {
-    const [ws, hw, cfg, lib, warmup, saves, logs] = await Promise.all([
+    const [ws, paths, hw, cfg, lib, warmup, saves, logs] = await Promise.all([
       invoke<WorkspaceInfo>('get_workspace_info'),
+      invoke<LauncherPaths>('get_paths_config'),
       invoke<HardwareInfo>('detect_hardware'),
       invoke<GraphicsConfig>('load_graphics_config'),
       invoke<LibraryState>('load_library'),
@@ -1706,6 +1799,7 @@ async function bootstrap() {
       invoke<string>('read_logs'),
     ])
     state.ws = ws
+    state.paths = paths
     state.hw = hw
     state.cfg = cfg
     state.lib = lib

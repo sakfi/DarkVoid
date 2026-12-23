@@ -20,7 +20,47 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const BUILD_DIGEST: &str = "7952987A";
 const ENGINE_VERSION: &str = "Series X 1.0.2.1";
 const LAUNCHER_VERSION: &str = "DarkVoid v1.0.0";
-const DEFAULT_GAME_EXE: &str = r"D:\Grand Theft Auto VI\Game\game_scarlett_master.exe";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LauncherPaths {
+    pub data_dir: String,
+    pub saves_dir: String,
+    pub shaders_dir: String,
+    pub pipelines_dir: String,
+    pub zlib_cache_dir: String,
+    pub artwork_dir: String,
+    pub mods_dir: String,
+    pub logs_dir: String,
+    pub runtime_dir: String,
+    pub shader_manifest_path: String,
+    pub fallback_sdk_dirs: Vec<String>,
+}
+
+impl Default for LauncherPaths {
+    fn default() -> Self {
+        let base = default_base_dir();
+        let root = default_project_root(&base);
+        let data = root.join("data");
+        Self {
+            data_dir: data.display().to_string(),
+            saves_dir: data.join("save").display().to_string(),
+            shaders_dir: data.join("shaders").display().to_string(),
+            pipelines_dir: data.join("cache").join("pipelines").display().to_string(),
+            zlib_cache_dir: data.join("cache").join("zlib").display().to_string(),
+            artwork_dir: data.join("cache").join("artwork").display().to_string(),
+            mods_dir: root.join("mods").display().to_string(),
+            logs_dir: data.join("logs").display().to_string(),
+            runtime_dir: base.display().to_string(),
+            shader_manifest_path: root
+                .join("shaders")
+                .join("shader-manifest.json")
+                .display()
+                .to_string(),
+            fallback_sdk_dirs: Vec::new(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -241,7 +281,7 @@ impl Default for LibraryEntry {
             publisher: "Rockstar Games".into(),
             title_id: BUILD_DIGEST.into(),
             version: "1.0.2.1".into(),
-            exe_path: DEFAULT_GAME_EXE.into(),
+            exe_path: String::new(),
             playtime_minutes: 0,
             last_played: "Never".into(),
             last_played_epoch: 0,
@@ -360,53 +400,108 @@ fn silent_command(program: impl AsRef<Path>) -> Command {
     cmd
 }
 
-fn resolve_base_dir() -> PathBuf {
+fn default_base_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        if dir.join("darkvoid-engine.exe").is_file() {
-            return dir.to_path_buf();
-        }
+        return dir.to_path_buf();
     }
-    PathBuf::from(r"D:\Antigravity\DarkVoid\dist")
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
-fn resolve_project_root() -> PathBuf {
-    let base = resolve_base_dir();
+fn default_project_root(base: &Path) -> PathBuf {
     if let Some(parent) = base.parent()
-        && (parent.join("shaders").is_dir() || parent.join("Cargo.toml").is_file())
+        && (parent.join("shaders").is_dir()
+            || parent.join("Cargo.toml").is_file()
+            || parent.join("scripts").is_dir())
     {
         return parent.to_path_buf();
     }
-    PathBuf::from(r"D:\Antigravity\DarkVoid")
+    base.to_path_buf()
+}
+
+fn paths_file_path() -> PathBuf {
+    default_base_dir().join("paths.json")
+}
+
+fn load_paths() -> LauncherPaths {
+    let defaults = LauncherPaths::default();
+    let path = paths_file_path();
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return defaults;
+    };
+    let Ok(mut p) = serde_json::from_str::<LauncherPaths>(&raw) else {
+        return defaults;
+    };
+    let fill = |cur: &mut String, def: String| {
+        if cur.trim().is_empty() {
+            *cur = def;
+        }
+    };
+    fill(&mut p.data_dir, defaults.data_dir);
+    fill(&mut p.saves_dir, defaults.saves_dir);
+    fill(&mut p.shaders_dir, defaults.shaders_dir);
+    fill(&mut p.pipelines_dir, defaults.pipelines_dir);
+    fill(&mut p.zlib_cache_dir, defaults.zlib_cache_dir);
+    fill(&mut p.artwork_dir, defaults.artwork_dir);
+    fill(&mut p.mods_dir, defaults.mods_dir);
+    fill(&mut p.logs_dir, defaults.logs_dir);
+    fill(&mut p.runtime_dir, defaults.runtime_dir);
+    fill(&mut p.shader_manifest_path, defaults.shader_manifest_path);
+    p
+}
+
+fn resolve_base_dir() -> PathBuf {
+    PathBuf::from(load_paths().runtime_dir)
+}
+
+fn resolve_project_root() -> PathBuf {
+    default_project_root(&default_base_dir())
 }
 
 fn data_dir() -> PathBuf {
-    resolve_project_root().join("data")
+    PathBuf::from(load_paths().data_dir)
 }
 
 fn saves_dir() -> PathBuf {
-    data_dir().join("save")
+    PathBuf::from(load_paths().saves_dir)
 }
 
 fn data_shaders_dir() -> PathBuf {
-    data_dir().join("shaders")
+    PathBuf::from(load_paths().shaders_dir)
 }
 
 fn pipelines_dir() -> PathBuf {
-    data_dir().join("cache").join("pipelines")
+    PathBuf::from(load_paths().pipelines_dir)
 }
 
 fn zlib_cache_dir() -> PathBuf {
-    data_dir().join("cache").join("zlib")
+    PathBuf::from(load_paths().zlib_cache_dir)
 }
 
 fn artwork_dir() -> PathBuf {
-    data_dir().join("cache").join("artwork")
+    PathBuf::from(load_paths().artwork_dir)
+}
+
+fn mods_dir() -> PathBuf {
+    PathBuf::from(load_paths().mods_dir)
 }
 
 fn logs_dir() -> PathBuf {
-    data_dir().join("logs")
+    PathBuf::from(load_paths().logs_dir)
+}
+
+fn shader_manifest_file() -> PathBuf {
+    let p = load_paths();
+    let custom = PathBuf::from(&p.shader_manifest_path);
+    if custom.is_file() {
+        return custom;
+    }
+    let in_shaders = PathBuf::from(&p.shaders_dir).join("shader-manifest.json");
+    if in_shaders.is_file() {
+        return in_shaders;
+    }
+    custom
 }
 
 fn config_file_path() -> PathBuf {
@@ -603,8 +698,8 @@ fn get_workspace_info() -> WorkspaceInfo {
         detected_build: format!("{ENGINE_VERSION} · {BUILD_DIGEST}"),
         build_digest: BUILD_DIGEST.into(),
         launcher_version: LAUNCHER_VERSION.into(),
-        default_game_exe: DEFAULT_GAME_EXE.into(),
-        default_game_exists: Path::new(DEFAULT_GAME_EXE).is_file(),
+        default_game_exe: String::new(),
+        default_game_exists: false,
     }
 }
 
@@ -1106,13 +1201,16 @@ fn launch_game(game_exe: String, console: String, dry_run: bool) -> Result<Strin
     let mut cmd = silent_command(&engine);
     cmd.current_dir(&base)
         .env("LARP_DATA_DIR", saves_dir())
+        .env("LARP_CACHE_DIR", pipelines_dir())
+        .env("DARKVOID_SHADER_DIR", data_shaders_dir())
+        .env("DARKVOID_ZLIB_CACHE_DIR", zlib_cache_dir())
         .args([
             "--config",
             &config_file_path().display().to_string(),
             "--console",
             &console,
         ]);
-    let manifest = resolve_project_root().join("shaders").join("shader-manifest.json");
+    let manifest = shader_manifest_file();
     if manifest.is_file() {
         cmd.args(["--shader-manifest", &manifest.display().to_string()]);
     }
@@ -1134,8 +1232,8 @@ fn launch_game(game_exe: String, console: String, dry_run: bool) -> Result<Strin
 fn run_mods_list() -> String {
     let base = resolve_base_dir();
     let cli = base.join("darkvoid-cli.exe");
-    let mods_dir = resolve_project_root().join("mods");
-    run_capture(&cli, &["mods", "list", "--dir", &mods_dir.display().to_string()])
+    let mdir = mods_dir();
+    run_capture(&cli, &["mods", "list", "--dir", &mdir.display().to_string()])
 }
 
 #[tauri::command]
@@ -1172,9 +1270,42 @@ fn import_external_save(source_path: String) -> Result<saves_import::ImportSaveR
 }
 
 #[tauri::command]
+fn get_paths_config() -> LauncherPaths {
+    load_paths()
+}
+
+#[tauri::command]
+fn save_paths_config(paths: LauncherPaths) -> Result<LauncherPaths, String> {
+    let file = paths_file_path();
+    if file.exists() {
+        let bak = PathBuf::from(format!("{}.bak", file.display()));
+        let _ = fs::copy(&file, &bak);
+    }
+    let json = serde_json::to_string_pretty(&paths).map_err(|e| e.to_string())?;
+    let tmp = PathBuf::from(format!("{}.tmp", file.display()));
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &file).map_err(|e| e.to_string())?;
+    ensure_portable_dirs();
+    Ok(load_paths())
+}
+
+#[tauri::command]
+fn reset_paths_config() -> Result<LauncherPaths, String> {
+    let defaults = LauncherPaths::default();
+    save_paths_config(defaults)
+}
+
+#[tauri::command]
 fn check_dependencies() -> deps::DependencyReport {
     let hw = query_gpu_info();
-    deps::check_dependencies(&resolve_base_dir(), &hw.driver_version)
+    let p = load_paths();
+    let fallbacks: Vec<PathBuf> = p
+        .fallback_sdk_dirs
+        .iter()
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
+        .collect();
+    deps::check_dependencies(Path::new(&p.runtime_dir), &hw.driver_version, &fallbacks)
 }
 
 #[tauri::command]
@@ -1183,7 +1314,20 @@ fn install_missing_dependencies(
     ids: Vec<String>,
 ) -> Result<deps::DependencyReport, String> {
     let hw = query_gpu_info();
-    deps::install_missing_dependencies(&app, &resolve_base_dir(), &hw.driver_version, ids)
+    let p = load_paths();
+    let fallbacks: Vec<PathBuf> = p
+        .fallback_sdk_dirs
+        .iter()
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
+        .collect();
+    deps::install_missing_dependencies(
+        &app,
+        Path::new(&p.runtime_dir),
+        &hw.driver_version,
+        &fallbacks,
+        ids,
+    )
 }
 
 #[tauri::command]
@@ -1241,7 +1385,9 @@ fn open_folder(target: String) -> Result<(), String> {
         "save" => saves_dir(),
         "shaders" => data_shaders_dir(),
         "pipelines" => pipelines_dir(),
-        "mods" => resolve_project_root().join("mods"),
+        "zlib" => zlib_cache_dir(),
+        "artwork" => artwork_dir(),
+        "mods" => mods_dir(),
         "logs" => logs_dir(),
         other => PathBuf::from(other),
     };
@@ -1270,6 +1416,9 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             get_workspace_info,
+            get_paths_config,
+            save_paths_config,
+            reset_paths_config,
             detect_hardware,
             load_graphics_config,
             save_graphics_config,
