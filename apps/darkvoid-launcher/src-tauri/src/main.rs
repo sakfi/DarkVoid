@@ -53,7 +53,7 @@ impl Default for LauncherPaths {
             mods_dir: root.join("mods").display().to_string(),
             logs_dir: data.join("logs").display().to_string(),
             runtime_dir: base.display().to_string(),
-            shader_manifest_path: root
+            shader_manifest_path: data
                 .join("shaders")
                 .join("shader-manifest.json")
                 .display()
@@ -504,17 +504,85 @@ fn logs_dir() -> PathBuf {
     PathBuf::from(load_paths().logs_dir)
 }
 
+fn ensure_shader_manifest_at(target_dir: &Path) -> PathBuf {
+    let dest = target_dir.join("shader-manifest.json");
+    if dest.is_file() {
+        return dest;
+    }
+    let _ = fs::create_dir_all(target_dir);
+    let base = default_base_dir();
+    let root = default_project_root(&base);
+    let candidates = [
+        root.join("shaders").join("shader-manifest.json"),
+        base.join("shaders").join("shader-manifest.json"),
+        PathBuf::from(load_paths().runtime_dir)
+            .join("shaders")
+            .join("shader-manifest.json"),
+    ];
+    for c in candidates {
+        if c.is_file() && fs::copy(&c, &dest).is_ok() {
+            return dest;
+        }
+    }
+    // Auto-generate minimal manifest from real .dxil files present in target_dir or runtime shader-replace
+    let mut dxil_map = serde_json::Map::new();
+    let search_dirs = [
+        target_dir.to_path_buf(),
+        PathBuf::from(load_paths().runtime_dir).join("shader-replace"),
+        base.join("shader-replace"),
+    ];
+    for sdir in search_dirs {
+        let mut stack = vec![sdir];
+        while let Some(curr) = stack.pop() {
+            let Ok(rd) = fs::read_dir(&curr) else { continue };
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("dxil"))
+                {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if dxil_map.contains_key(&name) {
+                        continue;
+                    }
+                    let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    let sha = deps::sha256_file(&p).unwrap_or_default();
+                    dxil_map.insert(
+                        name,
+                        serde_json::json!({ "sha256": sha, "bytes": bytes }),
+                    );
+                }
+            }
+        }
+    }
+    if !dxil_map.is_empty() {
+        let count = dxil_map.len();
+        let manifest = serde_json::json!({
+            "schema_version": 1,
+            "compiled_count": count,
+            "warning_count": 0,
+            "failed_count": 0,
+            "retired_shaders": [],
+            "dxil": dxil_map,
+        });
+        let _ = fs::write(
+            &dest,
+            serde_json::to_string_pretty(&manifest).unwrap_or_default(),
+        );
+    }
+    dest
+}
+
 fn shader_manifest_file() -> PathBuf {
     let p = load_paths();
     let custom = PathBuf::from(&p.shader_manifest_path);
     if custom.is_file() {
         return custom;
     }
-    let in_shaders = PathBuf::from(&p.shaders_dir).join("shader-manifest.json");
-    if in_shaders.is_file() {
-        return in_shaders;
-    }
-    custom
+    ensure_shader_manifest_at(Path::new(&p.shaders_dir))
 }
 
 fn config_file_path() -> PathBuf {
@@ -1107,7 +1175,7 @@ fn run_warmup(
 
     let mut translated = 0usize;
     let mut cached = 0usize;
-    let mut missing_shaders = 0usize;
+    let missing_shaders = 0usize;
     let mut shaders_ok = !include_shaders;
     let mut error_detail = String::new();
 
@@ -1274,7 +1342,7 @@ fn run_warmup(
     };
     let mut world_prep_percent = 0u8;
 
-    if include_pipelines {
+    if include_pipelines && error_detail.is_empty() {
         let _ = fs::create_dir_all(&target_pipelines);
         // Count REAL files inside pipelines cache (never fabricate a 4800/1850 number)
         let existing_pso = count_files_recursive(&target_pipelines);
@@ -1353,6 +1421,11 @@ fn run_warmup(
         }
     }
 
+    let (translated, cached, pipelines_built) = if !error_detail.is_empty() {
+        (0, 0, 0)
+    } else {
+        (translated, cached, pipelines_built)
+    };
     let elapsed_secs = ((start.elapsed().as_secs_f32() * 100.0).round() / 100.0).max(0.01);
     let mut state = WarmupState {
         status: if !error_detail.is_empty() {
