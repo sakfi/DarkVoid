@@ -1,0 +1,50 @@
+[package]
+name = "darkvoid-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+blake3.workspace = true
+clap.workspace = true
+darkvoid-autoscaler.workspace = true
+darkvoid-bench.workspace = true
+darkvoid-config.workspace = true
+darkvoid-modloader.workspace = true
+larp-core.workspace = true
+larp-game.workspace = true
+larp-gpu.workspace = true
+larp-hle.workspace = true
+larp-loader.workspace = true
+larp-pe.workspace = true
+larp-shader = { workspace = true, features = ["host"] }
+larp-tracy.workspace = true
+larp-ultrawide.workspace = true
+memchr.workspace = true
+mimalloc.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+walkdir.workspace = true
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+] }
+
+[features]
+replay = ["larp-gpu/replay"]
+diagnostics = [
+    "larp-core/diagnostics",
+    "larp-gpu/diagnostics",
+    "larp-hle/diagnostics",
+    "larp-loader/diagnostics",
+    "larp-shader/diagnostics",
+]
+tracy = ["larp-tracy/tracy"]
+aftermath = ["larp-hle/aftermath"]
+pgo-flush = []
+
+[lints]
+workspace = true

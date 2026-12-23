@@ -1,0 +1,26 @@
+name: Feature Request
+description: Suggest a new feature or improvement for DarkVoid
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: checkboxes
+    id: ownership
+    attributes:
+      label: Legitimate Copy Confirmation
+      options:
+        - label: I confirm that I own a legitimate copy of the game and am not requesting copyrighted game files, keys, cracks, or bypasses.
+          required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: Clearly describe the feature or improvement you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Share how this helps your workflow or performance tuning.
+    validations:
+      required: false

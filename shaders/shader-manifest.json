@@ -1,0 +1,818 @@
+﻿{
+    "schema_version":  1,
+    "dxc_path":  "C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.26100.0\\x64\\dxc.exe",
+    "compiled_count":  97,
+    "warning_count":  0,
+    "failed_count":  0,
+    "retired_shaders":  [
+                            "adc5c689b0552cc2.mesh",
+                            "89a622617919c92a.mesh",
+                            "a6a6702e5c2a8ba9.mesh",
+                            "b7a81f5b96f4ca93.mesh",
+                            "64ea0f3428db6a24.pixel",
+                            "6539386abadf88c7.pixel",
+                            "43e24028d4a1faef.pixel",
+                            "43fc2af1f70920f1.pixel",
+                            "456f02b52910aabc.pixel",
+                            "2d0cace65bc05bb2.pixel",
+                            "e732a8b4bea4c0dd.vertex",
+                            "1d7b30217b395cd8.vertex",
+                            "23f70fe3863757dc.vertex",
+                            "25ebc92075b62822.vertex",
+                            "72c739b61097456d.vertex",
+                            "f841ad74ec6e7367.mesh",
+                            "5bd95fdec765c0d6.mesh",
+                            "6697dff15287e544.compute"
+                        ],
+    "dxil":  {
+                 "002e93a6cc2aa355.compute.dxil":  {
+                                                       "sha256":  "29a9b3b7e9771f6f13161212b82cc83ec6afad7132f9e17a9f675b0e4d6799e3",
+                                                       "bytes":  57572,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "02737aba304c298a.compute.dxil":  {
+                                                       "sha256":  "b837a6702c0d52707d77a9a70d89dcdfd0811dd35ed4ecb6b39dd53a16f1faa3",
+                                                       "bytes":  6476,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "07c93bfb77fecebb.compute.dxil":  {
+                                                       "sha256":  "7cc196a3f7decc337f35036853e84d75bc9d219c416569f6efc86e17f7ddb150",
+                                                       "bytes":  50832,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "07fb4c723c4241ed.compute.dxil":  {
+                                                       "sha256":  "ce0cdabf5cfdb9036cdb796ea97632234d589e599a437350a10da375bc6807a4",
+                                                       "bytes":  4952,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "0873f80dd84a3c5c.compute.dxil":  {
+                                                       "sha256":  "fb86098da7fa0e57972fda1e54cace9a47b6b1cf8db236b479e9bd2e2bc75a05",
+                                                       "bytes":  10792,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "08e50a381bf0a55d.compute.dxil":  {
+                                                       "sha256":  "8f998b4220066541b686538048877f5cb968e414c1466b12f989b01950eab25f",
+                                                       "bytes":  48392,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "0908c3a85098c08c.compute.dxil":  {
+                                                       "sha256":  "8c2fe4dac7ff3d25ea021ff9180e9f3995ee96ece42853d78d69cee33deb16f6",
+                                                       "bytes":  5788,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "0aa7934094794dbf.compute.dxil":  {
+                                                       "sha256":  "2b648af97334ef7a3784544820bb995d4343f3eaa5eb07496dffe0271a6f025c",
+                                                       "bytes":  4836,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "0e64f14fae060d04.compute.dxil":  {
+                                                       "sha256":  "a036d1497769df4aa1af18259cc45afaea24ea9f6331abd96c7150272bc164e7",
+                                                       "bytes":  71156,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "0f9382de73901605.compute.dxil":  {
+                                                       "sha256":  "463a908c4d4b0e6a6eea9ba3d712b6b8d1ee53a08922b0a215e6f5b6a7b5d9dc",
+                                                       "bytes":  28920,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "0fa0a1fcb90a8d21.compute.dxil":  {
+                                                       "sha256":  "c77225f506c4b292e47f38247af3e15bbd54c1c45434a49c2207a41f891de676",
+                                                       "bytes":  49096,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "1250dc0656b3c091.compute.dxil":  {
+                                                       "sha256":  "8e145baf5cc9635a653dbf552ea0c7e30e201d180436dc971de12d057d0ac734",
+                                                       "bytes":  300028,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "136986812880cead.compute.dxil":  {
+                                                       "sha256":  "8f2e21a8c094e5fb2a80f25f538eded5e589eb4e798fa453226d5fcac74d69dd",
+                                                       "bytes":  25684,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "17829ac71aab4e8d.compute.dxil":  {
+                                                       "sha256":  "9ceceedd1b03675869a85b223629ec9ff1da03ad5171c0f49880fa855ce94280",
+                                                       "bytes":  40464,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "191ecaed66eea3b1.compute.dxil":  {
+                                                       "sha256":  "8f6c4ec0e1280e03cc01469f27c6a6f2ab064879b7ac2b721b1404ee61bcf783",
+                                                       "bytes":  40636,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "nvidia-od/191ecaed66eea3b1.compute.dxil":  {
+                                                                 "sha256":  "bf9e3fb3ce0fd55641827a7511dd027b68774deb2af7d50894310cbc66a2332b",
+                                                                 "bytes":  113792,
+                                                                 "profile":  "cs_6_6",
+                                                                 "opt":  "-Od",
+                                                                 "retired":  false
+                                                             },
+                 "1aa247ed3653b616.compute.dxil":  {
+                                                       "sha256":  "390ffec10220d516bfd2aa332ad335ef0f5f6582a26103cc7ea283abb41088c7",
+                                                       "bytes":  5300,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "1f1fbd86759b3da2.compute.dxil":  {
+                                                       "sha256":  "a2ac4f6301fcc7590c01706e127de36e83e2cbe91638c5fa0552542bca62bef4",
+                                                       "bytes":  12224,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "221925bf9ed4e06e.compute.dxil":  {
+                                                       "sha256":  "6a980e5ff4c2b6e67ce31fd77c2d88367b2a2ae88d45b5407237c24068bf5868",
+                                                       "bytes":  289848,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "22f3f0f74693bff9.compute.dxil":  {
+                                                       "sha256":  "9f5506b77d1dcee27433a42ccf0e611502146b6fa9afaf571932089617454bd5",
+                                                       "bytes":  206228,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "2561af9577c47289.compute.dxil":  {
+                                                       "sha256":  "e23b8ceb1be7337e717ebf50f3f2eb07f9244efb3b44743f1d5f82c56124b25d",
+                                                       "bytes":  135044,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "2dc364df5d3278b8.compute.dxil":  {
+                                                       "sha256":  "41ca24a4450a9e602bbeabce12f5b5dd28d81c319059088c034a645949d6b098",
+                                                       "bytes":  17252,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "306e8053bb5c7b83.compute.dxil":  {
+                                                       "sha256":  "3125e45a19b90502f630efa33582809a4f64a65450e6c3d3ac019ed95bbac56b",
+                                                       "bytes":  30984,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "32ed072b9f845048.compute.dxil":  {
+                                                       "sha256":  "a0b703a22cffc14320370c9734d17ebc6bd09a63d04b7aab3e5c9a555c6b1da5",
+                                                       "bytes":  3900,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "34fb51b8a0312e82.compute.dxil":  {
+                                                       "sha256":  "8b5727a4db0e9b16fe21ac8071394ebedeb535be5e9c587fd88509c0c946bfd8",
+                                                       "bytes":  14836,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "3592426e3e9142d8.compute.dxil":  {
+                                                       "sha256":  "eeb2c97af4eb6932bffc6706dc9b1b1f6d0d58bcb11aa378ef1e5e247f90a543",
+                                                       "bytes":  49772,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "36f04a4ed0ad1d9b.compute.dxil":  {
+                                                       "sha256":  "ec9ff09a80b6b2b5f0aa769b96a28f1b409c07287e9898eacde7cdfd0cffe3f1",
+                                                       "bytes":  20248,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "381ef16494cc782d.compute.dxil":  {
+                                                       "sha256":  "18c54b305de26cb61f5d0f6ad90b4f7b87e56a5069affeba2efa68d27997c4de",
+                                                       "bytes":  74324,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "3adb6fc86da11a5b.compute.dxil":  {
+                                                       "sha256":  "1e0e07592c83be0a6021295415edd204e9b1a399cad4954651c6a257efddfb81",
+                                                       "bytes":  26076,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "3d121c93c7f9a057.compute.dxil":  {
+                                                       "sha256":  "71a6c86cd6615f57a5a977286f52a4bf6cbe6cdf22157b7231184b15c01cc72d",
+                                                       "bytes":  18224,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "41d9434155880e8a.compute.dxil":  {
+                                                       "sha256":  "f98d8561d3397c4bbfb7d9d00cad14a2a9e01cd9f98f45a61ab99e086d99899e",
+                                                       "bytes":  46828,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "43ce3255529b200a.compute.dxil":  {
+                                                       "sha256":  "7bef9f9abbad6c360ab2fc66542b2c207d7bf9c137a39464f79cb523e568eb92",
+                                                       "bytes":  139840,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "47c46db387f30d7e.compute.dxil":  {
+                                                       "sha256":  "434a458e49263db7e86b6ba61664b58ecaa36e5e7737f5e51d35f6326953e020",
+                                                       "bytes":  19624,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "4e816e1ef600ddcf.compute.dxil":  {
+                                                       "sha256":  "c232d4ad6225e4bcb44b192019a98d8cc4bd3d850b1badd0279170d49dfd0cbb",
+                                                       "bytes":  34176,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "51ada146938b49a2.compute.dxil":  {
+                                                       "sha256":  "f7c5dcd0c02c74228991b845990ebb91e0810d6f746957f48cb7292a2dc9da08",
+                                                       "bytes":  10536,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "534b3645dd344ab2.compute.dxil":  {
+                                                       "sha256":  "84d93fff9fe35fcb6d40c24a5a6d64d419409893558f756f67dad91d63bbab9d",
+                                                       "bytes":  200452,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "559d9f0184e15fe3.compute.dxil":  {
+                                                       "sha256":  "75031b21f5d03fb243218d467af4f40dd5c0825dd76ce45a764391e08fdaa180",
+                                                       "bytes":  26448,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "5f13c9550dc4ab39.compute.dxil":  {
+                                                       "sha256":  "cf45aa5ce4682cc6d060b6293a07d569138f4712c827fe27b2059049eb9ec6fa",
+                                                       "bytes":  5536,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "645f920002a6a43f.compute.dxil":  {
+                                                       "sha256":  "6fc0aaabcf05bd0b8e3e74ee529b12492f44dcab8792424dee293efee417f42d",
+                                                       "bytes":  19188,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "6871d6e4b3ac9a10.compute.dxil":  {
+                                                       "sha256":  "f8413fd5efafc3055aba1c6f06e315f3e8ec3d240523239729d18e6cb66129f8",
+                                                       "bytes":  112620,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "693d1d787d4a22eb.compute.dxil":  {
+                                                       "sha256":  "1ad4d602bea28312dcc6c1bd4ca275f8dd4f535aafff5714790bf28b1c22e557",
+                                                       "bytes":  245944,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "6d7fe7745ab9c6d8.compute.dxil":  {
+                                                       "sha256":  "d0305be8ead7c4813b31f897ba68a8594c5b0b6cc293130a592129c20d152b22",
+                                                       "bytes":  61580,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "6f225b641c5b0708.compute.dxil":  {
+                                                       "sha256":  "d13c5620d3c2fcf21b903e8f0fff7253c2f7dfd8bf0160bf2c9c369579517bc7",
+                                                       "bytes":  71844,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "7c1419b5888b6d38.compute.dxil":  {
+                                                       "sha256":  "91efa433d6c6d4f8dfdc64f6d43cd6a56503f08f5541b543999d259eb94216af",
+                                                       "bytes":  64088,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "7c649c422f6208e4.pixel.dxil":  {
+                                                     "sha256":  "c341207ffe65247deaa85313a78d1cf6e4488c2266a4f272d92c9baf75942cf5",
+                                                     "bytes":  16960,
+                                                     "profile":  "ps_6_6",
+                                                     "opt":  "-O3",
+                                                     "retired":  false
+                                                 },
+                 "7ec122fc9eedf367.compute.dxil":  {
+                                                       "sha256":  "d16ee282fa9a59aaec557e72866797d3b330a39806843ea9d60effb25068f8b1",
+                                                       "bytes":  333204,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "813783478ebb80e6.compute.dxil":  {
+                                                       "sha256":  "bf8db596bad34e7d66a06dec3bb7ea8ceacf98b88941ed5f2bb59271acce08dc",
+                                                       "bytes":  219168,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "881646f629ed5b13.compute.dxil":  {
+                                                       "sha256":  "28b3a972307fcbd4504158fcc49348081aae9f6594797a7d996897f04ac16434",
+                                                       "bytes":  101384,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "8e5d070d8d4793ea.compute.dxil":  {
+                                                       "sha256":  "9ef1160a9353bcc4bd8361133ae15e136371944ea23b13082bc5b5077b540c1c",
+                                                       "bytes":  73584,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "926c46bab3b86bd6.compute.dxil":  {
+                                                       "sha256":  "368356df89d5449183fa812f507ec30c5ecdeb9ee305aa0830a459880db68cfb",
+                                                       "bytes":  62496,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "940c2635dc1312f4.compute.dxil":  {
+                                                       "sha256":  "6fa8c43a0c3368fd4189d8e6414b7e21e73775457285fb5d037b714acaa9cef1",
+                                                       "bytes":  19792,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "96ccb14ef981fd85.compute.dxil":  {
+                                                       "sha256":  "d7c036663398cc2d890d7d87cb618006ae2762d3f50148b7dd0c4cc923721ba0",
+                                                       "bytes":  92496,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "9701445db7a7e2f9.compute.dxil":  {
+                                                       "sha256":  "ccc82dd424d382343186a16d0d402db886e93ebe1f836740213e3f0205ef2eea",
+                                                       "bytes":  116592,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "9ac4b1d124bf5473.compute.dxil":  {
+                                                       "sha256":  "166cb21e80ab8c3f93b98cb38cd9a79f30abadb4066eafb0e6cfd97ae08f9ab7",
+                                                       "bytes":  21720,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "9ad3577822ed8af2.compute.dxil":  {
+                                                       "sha256":  "75fc0dcc67f7359b4157f0f79e91fc8b3a7e03ac52ee87949a9e9c577dbbd51a",
+                                                       "bytes":  129480,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "a10179ab7eda0dc3.compute.dxil":  {
+                                                       "sha256":  "b8f5f9bcf479824b1c1b5048e3c82e74fd054e95841475d6ecc51b676f0a406b",
+                                                       "bytes":  112404,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "a1b20bc47e3c9597.compute.dxil":  {
+                                                       "sha256":  "8647048d59fbbdf0c519fcb3353f4f972d3c0f666ed6fb7ae75fb5a809240204",
+                                                       "bytes":  30484,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "a1bf269d5b19f025.compute.dxil":  {
+                                                       "sha256":  "27a395fe3ddcc7129e8ae51d14346f27636036ddba2c831e1a11e196d44423d5",
+                                                       "bytes":  4408,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "a25ed0e3d4d521ba.compute.dxil":  {
+                                                       "sha256":  "eac80916daf5f2e219aba86bd6ffd70c66c7a930180b407d244274b8c6a05214",
+                                                       "bytes":  3412,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "a41f0b553a07e79d.compute.dxil":  {
+                                                       "sha256":  "eb68115b61ae2e8f63d232571adc5bf13b535989b425cb7b15c57673fb769dee",
+                                                       "bytes":  243608,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "a74a0746279f960d.compute.dxil":  {
+                                                       "sha256":  "889892c62b63cef3873727a6ddc78581ed1fdde7dcad37f84b4afea2a4d6d6af",
+                                                       "bytes":  36512,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "a96bb7e19625fc8d.compute.dxil":  {
+                                                       "sha256":  "6b3f6fa9dfc887f741f67ed20c82da71b95457631602878171e8424922f4fedd",
+                                                       "bytes":  132012,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "aeb93e0888250bd3.compute.dxil":  {
+                                                       "sha256":  "769bc03d75280783a3c8a5cde4a61a634ccdd69bf7ed2337ad6c5f8846f72923",
+                                                       "bytes":  42852,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "afeea48bbb9913ad.compute.dxil":  {
+                                                       "sha256":  "34078f891e71de6af9eb1f7728aa03e5c948b757ce87f5cdd16801e6ac79444f",
+                                                       "bytes":  42276,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "b0f711280e298008.compute.dxil":  {
+                                                       "sha256":  "c34804d3a396bd14490a36b88bad173a014b5f512a4c7ea437a6baa852815e0a",
+                                                       "bytes":  30532,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "b1317a69b11072be.compute.dxil":  {
+                                                       "sha256":  "0aa7f0d41606b890fbffff0aab3ec777b89dc6228468d9c2601b32fa1553a8e3",
+                                                       "bytes":  3508,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "b1e1f8b58b12a8bb.compute.dxil":  {
+                                                       "sha256":  "c037f432833e5b56213caa3a5fa0e89e3aeee68d1915068bac708c524b473137",
+                                                       "bytes":  113972,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "b1eb5db361c10621.compute.dxil":  {
+                                                       "sha256":  "d76830f637e11029bbcb6b7fcdf40456fac471ecdbf98b603c92f1b1ac26e9b1",
+                                                       "bytes":  25244,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "b58eb3ca6ee46427.compute.dxil":  {
+                                                       "sha256":  "7563c4f2a19f11f2a7cd3ff70619a2a865a43bc274cedb70fcf4378982d7f535",
+                                                       "bytes":  45660,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "b8f3f7979d6bbc50.compute.dxil":  {
+                                                       "sha256":  "36ed2cab0336d5dae48541db7d90a32e702604edf9f05a8dd1f6fd2f5d836b6a",
+                                                       "bytes":  12564,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "b96880482a17f632.compute.dxil":  {
+                                                       "sha256":  "58850d35d2d38b9f68b32cb3b11980fe99ef53e8dc4c7febd587661ae5c2232d",
+                                                       "bytes":  12072,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "be1e7049f0bd75d0.compute.dxil":  {
+                                                       "sha256":  "cb9696c6a4683016dda166f310db8d77f9bd485ee01c882a39ebc3e8cd67eadd",
+                                                       "bytes":  19560,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "be59cd593738e557.compute.dxil":  {
+                                                       "sha256":  "6aaace7673dacdec4aa50cd86b1765f7e0261ea53177ffc7e10ed6dcc969c5c5",
+                                                       "bytes":  18864,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "c07823591d4c66c0.compute.dxil":  {
+                                                       "sha256":  "e4b0fedec247bec7e49f3d8e046aa030866af39be6429b517de36cd8510fb6f4",
+                                                       "bytes":  25240,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "c2d3fdeffa839418.compute.dxil":  {
+                                                       "sha256":  "5769812c79dfe6013b068bf9ce721003e9d3082a7cebb731a7c766b1d0f1ff35",
+                                                       "bytes":  157000,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "c3f65a5eb6b8cbb3.pixel.dxil":  {
+                                                     "sha256":  "1294af1fc5f21c6b7b3a36aa3f425ce86584d916d1f83138b42573c843471200",
+                                                     "bytes":  27240,
+                                                     "profile":  "ps_6_6",
+                                                     "opt":  "-O3",
+                                                     "retired":  false
+                                                 },
+                 "c4183d3cbee28e8e.compute.dxil":  {
+                                                       "sha256":  "d6f6892321191e78974422f41c4eba557357043705aa8772b293c51b3a4ea3fb",
+                                                       "bytes":  35072,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "c44697c4f620d86e.compute.dxil":  {
+                                                       "sha256":  "cb9696c6a4683016dda166f310db8d77f9bd485ee01c882a39ebc3e8cd67eadd",
+                                                       "bytes":  19560,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "ca91c1392fd098a4.compute.dxil":  {
+                                                       "sha256":  "b7b10ce45f054ac86f7d5e4c524d55e67a01d48d0c2b350028c74867930dc70e",
+                                                       "bytes":  34012,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "caf96a3229145fa6.compute.dxil":  {
+                                                       "sha256":  "feed89dd705e4d041f46e688c748a56a0597a36de34e21262eaf180f7eecc93c",
+                                                       "bytes":  51764,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "d3c330847c597f3c.compute.dxil":  {
+                                                       "sha256":  "b196ea9da16d79f8669f2d38a8e82a7369ba243d256c89c695481e771c6cc09a",
+                                                       "bytes":  8180,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "d50c03da6d935d87.compute.dxil":  {
+                                                       "sha256":  "04b49cb90ad78491be59d04952abc188f7d3899f99829cb695341975ce7f9d73",
+                                                       "bytes":  182880,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "d5f6125b52723fc9.compute.dxil":  {
+                                                       "sha256":  "b7b10ce45f054ac86f7d5e4c524d55e67a01d48d0c2b350028c74867930dc70e",
+                                                       "bytes":  34012,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "d72397c79be4bd1a.compute.dxil":  {
+                                                       "sha256":  "52f924e575a9c07d64eca5cab66ee4a07c3cdfc62a974258465fa3fff1c154d0",
+                                                       "bytes":  4988,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "dbdbf36298727135.compute.dxil":  {
+                                                       "sha256":  "0d7b22c15933e3129e7c94c99827ac9f7b6239e4e39bbfa8a007d493a5178862",
+                                                       "bytes":  96376,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "e4a9f58e3acfcf7b.compute.dxil":  {
+                                                       "sha256":  "f5f1da0eba05718141facfaf45ea900fcc1a233f7d27169cb8c7ed8250454bc0",
+                                                       "bytes":  35236,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "e8c962358d862e3f.compute.dxil":  {
+                                                       "sha256":  "f21bb37e3d7eda0e7c734a3f67a81ef08e78b9533b40a164d95fb02ba11eab97",
+                                                       "bytes":  31556,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "e9c39e7efe3c508d.compute.dxil":  {
+                                                       "sha256":  "5a201898bf3d7eb68e2be76c56797e6fab17ed4376b09de23faef0e2085fee8e",
+                                                       "bytes":  128216,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "eae3498e6553afa8.compute.dxil":  {
+                                                       "sha256":  "28e2d8de7f754012c678d2fb01d4f98197f3b2a2f2e17742bb7fdf10d6e709ca",
+                                                       "bytes":  3716,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "ecbdc68c0c21db6f.compute.dxil":  {
+                                                       "sha256":  "9a06085f1f4e6d55e6c842eb594b0e81b4fed132f7b750e991399568f7235f94",
+                                                       "bytes":  8220,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "f0c91b4d2578f5bf.compute.dxil":  {
+                                                       "sha256":  "5c226477f6810fd8f9b470f75a3c6c2bbe34f083a78fddce4ae9e4de95541adf",
+                                                       "bytes":  23376,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "f22a76fcb967ee59.compute.dxil":  {
+                                                       "sha256":  "46d0d996492f6c9c29402888641a500eca565bddb58d9a2b50ec536b685148f4",
+                                                       "bytes":  26188,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "f607780aa8e502d0.compute.dxil":  {
+                                                       "sha256":  "c855f6afe093ed3f5d86126af72669027e672f0624c27cfcc92e3ba13f0b7f83",
+                                                       "bytes":  6920,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "f656e96a62bb116b.compute.dxil":  {
+                                                       "sha256":  "53a4d46ab8162aff49fe1757f93365a8859cccaf1d0c42d1a2aa3f9af6306757",
+                                                       "bytes":  169436,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "f76abe011ea678b3.compute.dxil":  {
+                                                       "sha256":  "463a908c4d4b0e6a6eea9ba3d712b6b8d1ee53a08922b0a215e6f5b6a7b5d9dc",
+                                                       "bytes":  28920,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "fb515ca95d694c18.compute.dxil":  {
+                                                       "sha256":  "b91c06568d38413fd99b1d9025ab2bd1739b12209dd3f0dbcf6790f069a1831c",
+                                                       "bytes":  279572,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   },
+                 "ffd9788ba9fec033.compute.dxil":  {
+                                                       "sha256":  "6607ca2d6fe7a3a68511d8937510fff7b8edcbf689046a33ab72275a9dc9ffd3",
+                                                       "bytes":  327652,
+                                                       "profile":  "cs_6_6",
+                                                       "opt":  "-O3",
+                                                       "retired":  false
+                                                   }
+             },
+    "cut_toggles":  {
+                        "KELVAROQ_DECAL_QUAD_PROJECTION":  {
+                                                               "e4a9f58e3acfcf7b.compute.dxil":  {
+                                                                                                     "sha256":  "775d71428bb4b322ac1f2fcde3ffa3e53f6f2df65640d5b4a7eaa2e06e41dc19",
+                                                                                                     "bytes":  36764
+                                                                                                 }
+                                                           },
+                        "KELVAROQ_SHADOW_ATLAS_ORDER":  {
+                                                            "002e93a6cc2aa355.compute.dxil":  {
+                                                                                                  "sha256":  "9bf4cab8b412cef175ea52b749ab2d76a2586fac06ed46a7cd5f4adc85331f05",
+                                                                                                  "bytes":  59796
+                                                                                              },
+                                                            "07c93bfb77fecebb.compute.dxil":  {
+                                                                                                  "sha256":  "d0968df76c868e87be87a78a0f9666cfbcb245e1099bd0c683a417da6751834a",
+                                                                                                  "bytes":  52548
+                                                                                              },
+                                                            "0e64f14fae060d04.compute.dxil":  {
+                                                                                                  "sha256":  "2ca3918c5e1171540aef3208949f594dcc40bdf846a97f49237aa453f2df15e5",
+                                                                                                  "bytes":  74212
+                                                                                              },
+                                                            "96ccb14ef981fd85.compute.dxil":  {
+                                                                                                  "sha256":  "71859f05ca262aaba9c68605ca2bfb761f733828f78f7e741b42295696982f50",
+                                                                                                  "bytes":  96848
+                                                                                              },
+                                                            "b1eb5db361c10621.compute.dxil":  {
+                                                                                                  "sha256":  "376922a7b24e0776207cd50687d7d7e70a37c714ae9479d0fce0c8c0199b4356",
+                                                                                                  "bytes":  27276
+                                                                                              },
+                                                            "c07823591d4c66c0.compute.dxil":  {
+                                                                                                  "sha256":  "a21339f5de557d740de34cec1420128ad2b34665c1e7477f09f18160fccb2192",
+                                                                                                  "bytes":  27320
+                                                                                              },
+                                                            "dbdbf36298727135.compute.dxil":  {
+                                                                                                  "sha256":  "3e61db3d220b6848f7697d00342d1ed0bdd8748169fd63e187df3a31d0e63223",
+                                                                                                  "bytes":  99564
+                                                                                              }
+                                                        },
+                        "KELVAROQ_SHADOW_LOOPS":  {
+                                                      "191ecaed66eea3b1.compute.dxil":  {
+                                                                                            "sha256":  "f5c0fc9de2f634862089988ba5870279b257e52d745dee6f68cd3273b58b9aff",
+                                                                                            "bytes":  173464
+                                                                                        }
+                                                  },
+                        "KELVAROQ_WIDE_TILES":  {
+                                                    "1250dc0656b3c091.compute.dxil":  {
+                                                                                          "sha256":  "b29f7bc42740bddce5ca13fcdfc14aa27fb1dd37aba2ee2898c69843df3a1fde",
+                                                                                          "bytes":  304552
+                                                                                      },
+                                                    "17829ac71aab4e8d.compute.dxil":  {
+                                                                                          "sha256":  "c582a5bedc3eac215e5eca186bbfb476bfa2ec5b37f5d5f4f0c39e325e2ef7ae",
+                                                                                          "bytes":  42968
+                                                                                      },
+                                                    "191ecaed66eea3b1.compute.dxil":  {
+                                                                                          "sha256":  "f9f95f981da89f3d7d67cb7a29224cf28189fe1e348d1e3863a82b3c270038fb",
+                                                                                          "bytes":  173456
+                                                                                      },
+                                                    "221925bf9ed4e06e.compute.dxil":  {
+                                                                                          "sha256":  "b206e232646a3bae2d6d68ae56d5896455e24d210504d87f9ce78779164ae191",
+                                                                                          "bytes":  307120
+                                                                                      },
+                                                    "22f3f0f74693bff9.compute.dxil":  {
+                                                                                          "sha256":  "cbf87b8056650ec568b2bf112c1c50678d9d8bdfc16823ee108492ce5d276493",
+                                                                                          "bytes":  217484
+                                                                                      },
+                                                    "534b3645dd344ab2.compute.dxil":  {
+                                                                                          "sha256":  "7543b79118175c5de3eb714a8b8961dd5ec4ba74bab5b15b1615807c6dffcdfe",
+                                                                                          "bytes":  202532
+                                                                                      },
+                                                    "693d1d787d4a22eb.compute.dxil":  {
+                                                                                          "sha256":  "4d49b57bf55242893d7c412089c4d29a212accdd1473889ef2ed7062aeb5c73a",
+                                                                                          "bytes":  258364
+                                                                                      },
+                                                    "7ec122fc9eedf367.compute.dxil":  {
+                                                                                          "sha256":  "57de59b34be930ecb1e04ca4481ce9196a847e75246a15540141f31d936c64e0",
+                                                                                          "bytes":  352124
+                                                                                      },
+                                                    "813783478ebb80e6.compute.dxil":  {
+                                                                                          "sha256":  "0b4682945ccb665ccf62921681039ccf38a59bf30a4cb5f80a43549ef4547c14",
+                                                                                          "bytes":  222884
+                                                                                      },
+                                                    "a1b20bc47e3c9597.compute.dxil":  {
+                                                                                          "sha256":  "40dafd6cbaf053912fa9f543a73ab10ae4408157cecf2047f869adcd1f5c4928",
+                                                                                          "bytes":  31080
+                                                                                      },
+                                                    "a41f0b553a07e79d.compute.dxil":  {
+                                                                                          "sha256":  "0b0b34130a9efdc5d92d71e3acf60985fc3c4e5ebfff50ae1e0268642eda2c78",
+                                                                                          "bytes":  248600
+                                                                                      },
+                                                    "afeea48bbb9913ad.compute.dxil":  {
+                                                                                          "sha256":  "7a830537960fd423b386dc998c12ba132b79e834f75ab08ed5d7537144eea30f",
+                                                                                          "bytes":  44560
+                                                                                      },
+                                                    "b8f3f7979d6bbc50.compute.dxil":  {
+                                                                                          "sha256":  "e94226343b3d829f928b4ffcd83693c5d36508b5304370b3556083a62d2d4f66",
+                                                                                          "bytes":  12584
+                                                                                      },
+                                                    "e8c962358d862e3f.compute.dxil":  {
+                                                                                          "sha256":  "55fc8534ed82c7962def0dcf9b0db89346e388735ba887e57967f1770e2fbf29",
+                                                                                          "bytes":  32164
+                                                                                      },
+                                                    "fb515ca95d694c18.compute.dxil":  {
+                                                                                          "sha256":  "425bcc5ed01f372d6dce434f8ce59cac04ad3028816ece7e1cb7593a4237f6e7",
+                                                                                          "bytes":  282260
+                                                                                      },
+                                                    "ffd9788ba9fec033.compute.dxil":  {
+                                                                                          "sha256":  "5b28872c7db314644c143ee2cacf9959ff0c05fb87cbf6ce08c28080ca860eae",
+                                                                                          "bytes":  333680
+                                                                                      }
+                                                }
+                    }
+}

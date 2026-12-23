@@ -1,0 +1,108 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g., 1.0.0)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark release as prerelease"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "10"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install launcher dependencies
+        working-directory: apps/darkvoid-launcher
+        run: pnpm install --frozen-lockfile
+
+      - name: Build companion Rust binaries (release)
+        run: cargo build --release -p darkvoid-engine -p darkvoid-watch -p darkvoid-nvprofile -p darkvoid-cli
+
+      - name: Build DarkVoid Tauri launcher (NSIS installer)
+        working-directory: apps/darkvoid-launcher
+        run: pnpm tauri build --bundles nsis
+
+      - name: Stage release artifacts & SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $version = "${{ inputs.version }}"
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+
+          # 1. Full NSIS installer (.exe)
+          $nsisDir = "apps/darkvoid-launcher/src-tauri/target/release/bundle/nsis"
+          $nsisExe = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" | Select-Object -First 1
+          if (-not $nsisExe) {
+            throw "NSIS installer executable not found in $nsisDir"
+          }
+          $setupOut = "release-assets/DarkVoid-Setup-v$version-x64.exe"
+          Copy-Item -Force $nsisExe.FullName $setupOut
+
+          # 2. Portable package (.zip) — strictly NO proprietary vendor SDK DLLs or game files
+          $stage = "release-portable"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force -Path `
+            "$stage/data/save", `
+            "$stage/data/shaders", `
+            "$stage/data/cache/pipelines", `
+            "$stage/data/cache/zlib", `
+            "$stage/scripts" | Out-Null
+
+          Copy-Item -Force "apps/darkvoid-launcher/src-tauri/target/release/DarkVoid.exe" "$stage/"
+          Copy-Item -Force "target/release/darkvoid-engine.exe" "$stage/"
+          Copy-Item -Force "target/release/darkvoid-watch.exe" "$stage/"
+          Copy-Item -Force "target/release/darkvoid-cli.exe" "$stage/"
+          Copy-Item -Force "target/release/darkvoid-nvprofile.exe" "$stage/"
+          Copy-Item -Force "scripts/get-runtimes.ps1" "$stage/scripts/"
+          Copy-Item -Force "LICENSE", "DISCLAIMER.md", "README.md" "$stage/"
+
+          $zipOut = "release-assets/DarkVoid-Portable-v$version-x64.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zipOut -Force
+
+          # 3. SHA256SUMS.txt
+          $lines = @()
+          foreach ($f in @($setupOut, $zipOut)) {
+            $hash = (Get-FileHash -Path $f -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path -Leaf $f
+            $lines += "$hash  $name"
+          }
+          $lines | Out-File -FilePath "release-assets/SHA256SUMS.txt" -Encoding ascii
+          Get-Content "release-assets/SHA256SUMS.txt"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ inputs.version }}"
+          name: "DarkVoid v${{ inputs.version }}"
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          files: |
+            release-assets/DarkVoid-Setup-v${{ inputs.version }}-x64.exe
+            release-assets/DarkVoid-Portable-v${{ inputs.version }}-x64.zip
+            release-assets/SHA256SUMS.txt

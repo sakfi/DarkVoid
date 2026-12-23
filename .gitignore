@@ -1,0 +1,70 @@
+# Audit, comparison, and scratch files
+*.xlsx
+*.xls
+VODKA-vs-Kelvaroq-Audit*
+DarkVoid-VODKA-Kelvaroq-Comparison*
+DarkVoid_Feature_Comparison.xlsx
+LAUNCHER_DESIGN_REVIEW.md
+bench-baseline.json
+*.bak
+*.tmp
+
+# Build artifacts & caches
+target/
+node_modules/
+.pnpm-store/
+dist/
+release-portable/
+apps/darkvoid-launcher/src-tauri/target/
+apps/darkvoid-launcher/dist/
+apps/darkvoid-launcher/node_modules/
+apps/darkvoid-launcher/.pnpm-store/
+
+# Portable runtime / user data & logs
+data/
+*.log
+*.old
+*.dmp
+
+# Compiled shader outputs (keep .hlsl sources & scripts)
+shaders/build/
+shaders/out/
+*.dxil
+*.cso
+
+# Game binaries & archives
+*.rpf
+*.xvd
+game_scarlett_master*
+victory.exe
+xboxbvhbuilder.dll
+XboxBvhBuilder.dll
+bink2scarlett.dll
+Bink2Scarlett.dll
+libhttpclient.gdk.dll
+libHttpClient.GDK.dll
+amd_fidelityfx_loader_xbox.dll
+amd_fidelityfx_upscaler_xbox.dll
+XCurl.dll
+
+# Proprietary vendor SDK DLLs (fetched locally via scripts/get-runtimes.ps1)
+nvngx_*.dll
+sl.*.dll
+libxess*.dll
+libxell*.dll
+amd_fidelityfx*.dll
+MFGUnlocker.dll
+SDL3.dll
+D3D12Core.dll
+dlss-int8/
+dxgi.dll
+xinput1_4.dll
+
+# Read-only upstream reference folders
+upstream/
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/settings.json

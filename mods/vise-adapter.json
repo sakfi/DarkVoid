@@ -1,0 +1,40 @@
+{
+  "schema": "darkvoid.vise_adapter.v1",
+  "adapter_name": "VISE 0.6.0 Managed Script-Hook Adapter",
+  "target_build": "1.0.2.1",
+  "vise_abi": "1.1",
+  "proxy_policy": "disabled",
+  "note": "Do NOT place xinput1_4.dll or dxgi.dll proxies in the game or engine folder. Load vise_core.dll as a DarkVoid script hook exporting darkvoid_on_title_mapped (or kelvaroq_on_title_mapped).",
+  "entry_exports": [
+    "darkvoid_on_title_mapped",
+    "kelvaroq_on_title_mapped"
+  ],
+  "core_library": "vise_core.dll",
+  "compat_libraries": [
+    "ViceHook.dll"
+  ],
+  "managed_plugins": [
+    "plugins/vise-luau.asi",
+    "plugins/vise-menu.asi",
+    "plugins/vise-mnk.asi",
+    "plugins/vise-vfs.asi"
+  ],
+  "preserved_user_files": [
+    "vise.ini",
+    "plugins/vise-menu-settings.json",
+    "plugins/vise-mnk.ini",
+    "plugins/locales/"
+  ],
+  "conflict_rules": {
+    "refuse_proxy_names": [
+      "dinput8.dll",
+      "winmm.dll",
+      "version.dll",
+      "dsound.dll",
+      "xinput1_4.dll",
+      "dxgi.dll"
+    ],
+    "refuse_reshade_addons": true,
+    "require_x64_pe": true
+  }
+}
