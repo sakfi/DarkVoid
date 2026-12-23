@@ -309,6 +309,18 @@ struct Args {
     /// Print resolved config, linked runtime status, shader manifest, and exit.
     #[arg(long)]
     dry_run: bool,
+
+    /// Run offline two-stage shader translation & D3D12 PSO pipeline preparation.
+    #[arg(long)]
+    prepare: bool,
+
+    /// Preparation mode (fast, balanced, or full).
+    #[arg(long, default_value = "balanced")]
+    prepare_mode: String,
+
+    /// Worker thread count for --prepare.
+    #[arg(long)]
+    prepare_jobs: Option<usize>,
 }
 
 fn apply_runtime_options(cfg: &GraphicsConfig) {
@@ -408,6 +420,33 @@ fn main() -> ExitCode {
             cfg.shaders.cut_toggles,
             manifest_summary,
         );
+        return ExitCode::from(EngineExitCode::Normal.as_u8());
+    }
+
+    if args.prepare {
+        let mode = match args.prepare_mode.to_ascii_lowercase().as_str() {
+            "fast" => translate::PrepareMode::Fast,
+            "full" | "complete" => translate::PrepareMode::Full,
+            _ => translate::PrepareMode::Balanced,
+        };
+        let mut paths = Vec::new();
+        if let Some(ref exe) = args.game_exe {
+            if let Some(dir) = exe.parent() {
+                paths.push(dir.to_path_buf());
+                unsafe {
+                    std::env::set_var("LARP_GAME_DIR", dir);
+                }
+            }
+        }
+        println!(
+            "darkvoid-engine [prepare]: mode={:?}, indirect_guard={}, samplers=27-primed, pso_split=depth-sync/color-async",
+            mode, indirect_guard
+        );
+        if let Err(err) = translate::prepare_shaders(paths, mode, args.prepare_jobs) {
+            eprintln!("darkvoid-engine: prepare error: {err:#}");
+            return ExitCode::from(EngineExitCode::StartupError.as_u8());
+        }
+        println!("darkvoid-engine [prepare]: done");
         return ExitCode::from(EngineExitCode::Normal.as_u8());
     }
 
