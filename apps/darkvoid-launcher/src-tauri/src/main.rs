@@ -1165,8 +1165,14 @@ fn run_warmup(
         mode: mode.clone(),
         include_shaders,
         include_pipelines,
+        include_world_prep,
         build_digest: BUILD_DIGEST.into(),
         gpu_driver: hw.driver_version.clone(),
+        translated: 0,
+        cached: 0,
+        pipelines_built: 0,
+        world_prep_status: "Running…".into(),
+        world_prep_percent: 0,
         stage: "Validating shader pack…".into(),
         last_updated: "Running…".into(),
         ..WarmupState::default()
@@ -1184,10 +1190,11 @@ fn run_warmup(
         let src_replace = base.join("shader-replace");
         let root_dxil = root.join("shaders").join("dxil");
         let root_cut = root.join("shaders").join("cut");
+        let target_replace = target_shaders.join("shader-replace");
 
         let mut synced = 0usize;
         if src_replace.is_dir() {
-            synced += copy_dir_count(&src_replace, &target_shaders.join("shader-replace"));
+            synced += copy_dir_count(&src_replace, &target_replace);
         }
         if root_dxil.is_dir() {
             synced += copy_dir_count(&root_dxil, &target_shaders.join("dxil"));
@@ -1196,7 +1203,16 @@ fn run_warmup(
             synced += copy_dir_count(&root_cut, &target_shaders.join("cut"));
         }
         cached = count_files_recursive(&target_shaders);
-        log_lines.push(format!("Synced {synced} shader file(s); total cached on disk={cached}"));
+        log_lines.push(format!("[warmup] Synced {synced} shader file(s); total cached on disk={cached}"));
+
+        // Determine the best real LARP_SHADER_REPLACE directory
+        let shader_replace_arg = if target_replace.is_dir() {
+            target_replace.clone()
+        } else if src_replace.is_dir() {
+            src_replace.clone()
+        } else {
+            target_replace.clone()
+        };
 
         // 2. Run REAL two-stage shader translation & D3D12 PSO pipeline preparation via darkvoid-engine --prepare
         let (manifest_count, _) = read_shader_manifest_stats();
@@ -1211,10 +1227,16 @@ fn run_warmup(
         };
         if !engine.is_file() {
             error_detail = format!("darkvoid-engine.exe not found at {}", engine.display());
-            log_lines.push(format!("ERROR: {error_detail}"));
+            log_lines.push(format!("[warmup] ERROR: {error_detail}"));
         } else if !manifest_path.is_file() {
             error_detail = format!("shader-manifest.json not found at {}", manifest_path.display());
-            log_lines.push(format!("ERROR: {error_detail}"));
+            log_lines.push(format!("[warmup] ERROR: {error_detail}"));
+        } else if !shader_replace_arg.is_dir() {
+            error_detail = format!(
+                "shader-replace folder missing at {} (reinstall portable package with shader-replace or set Shaders Folder in System → Storage & Locations)",
+                shader_replace_arg.display()
+            );
+            log_lines.push(format!("[warmup] ERROR: {error_detail}"));
         } else if !selected_game_exe.is_empty() && Path::new(&selected_game_exe).is_file() {
             use std::io::{BufRead, BufReader};
             use std::process::Stdio;
@@ -1227,6 +1249,7 @@ fn run_warmup(
             cmd.current_dir(&base)
                 .env("LARP_DATA_DIR", saves_dir())
                 .env("LARP_CACHE_DIR", &target_pipelines)
+                .env("LARP_SHADER_REPLACE", &shader_replace_arg)
                 .env("DARKVOID_SHADER_DIR", &target_shaders)
                 .env("DARKVOID_ZLIB_CACHE_DIR", zlib_cache_dir())
                 .args([
@@ -1243,16 +1266,21 @@ fn run_warmup(
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
 
-            emit_state.stage = format!("Running real engine --prepare ({prep_mode})…");
+            emit_state.stage = format!("Running engine --prepare ({prep_mode})…");
             let _ = app.emit("warmup-progress", emit_state.clone());
 
             match cmd.spawn() {
                 Ok(mut child) => {
                     if let Some(stdout) = child.stdout.take() {
                         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                            log_lines.push(line.clone());
-                            // Parse real progress counters emitted by translate::prepare
-                            if let Some(pos) = line.find("translated") {
+                            log_lines.push(format!("[warmup] {line}"));
+                            // Parse real PROGRESS done/total lines emitted by translate::prepare
+                            if let Some(rest) = line.strip_prefix("PROGRESS ") {
+                                let done_str = rest.split('/').next().unwrap_or("");
+                                if let Ok(v) = done_str.trim().parse::<usize>() {
+                                    translated = translated.max(v);
+                                }
+                            } else if let Some(pos) = line.find("translated") {
                                 let num: String = line[pos..]
                                     .chars()
                                     .skip_while(|c| !c.is_ascii_digit())
@@ -1265,29 +1293,37 @@ fn run_warmup(
                             emit_state.translated = translated;
                             emit_state.cached = cached;
                             emit_state.elapsed_secs = (start.elapsed().as_secs_f32() * 100.0).round() / 100.0;
-                            emit_state.stage = line.chars().take(90).collect();
+                            emit_state.stage = line.chars().take(96).collect();
                             let _ = app.emit("warmup-progress", emit_state.clone());
                         }
                     }
-                    let status = child.wait();
-                    let ok = status.as_ref().map(|s| s.success()).unwrap_or(false);
+                    let mut last_err = String::new();
                     if let Some(stderr) = child.stderr.take() {
                         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                            log_lines.push(format!("stderr: {line}"));
+                            let trimmed = line.trim();
+                            if !trimmed.is_empty() {
+                                last_err = trimmed.to_string();
+                            }
+                            log_lines.push(format!("[warmup] stderr: {line}"));
                         }
                     }
+                    let status = child.wait();
+                    let exit_code = status.as_ref().ok().and_then(|s| s.code()).unwrap_or(-1);
+                    let ok = exit_code == 0;
                     if translated == 0 && ok {
                         translated = manifest_count;
                     }
                     if ok && translated > 0 {
                         shaders_ok = true;
+                    } else if !last_err.is_empty() {
+                        error_detail = format!("Exit code {exit_code}: {last_err}");
                     } else {
-                        error_detail = format!("Engine --prepare exited with {status:?}");
+                        error_detail = format!("Engine --prepare exited with code {exit_code}");
                     }
                 }
                 Err(e) => {
                     error_detail = format!("Failed to spawn darkvoid-engine.exe --prepare: {e}");
-                    log_lines.push(format!("ERROR: {error_detail}"));
+                    log_lines.push(format!("[warmup] ERROR: {error_detail}"));
                 }
             }
         } else {
