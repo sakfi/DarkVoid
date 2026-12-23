@@ -272,6 +272,7 @@ function Log($m) {{ Add-Content -LiteralPath '{log_esc}' -Value ("[{{0}}] $m" -f
 Log "Starting NSIS update (old PID={pid}) -> {tag}"
 Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 500
+if (-not (Test-Path -LiteralPath '{asset_esc}')) {{ Log "Archive not found (already applied/cleaned); exiting"; exit 0 }}
 $hash = (Get-FileHash -LiteralPath '{asset_esc}' -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($hash -ne '{expected_esc}') {{ Log "ERROR: SHA-256 mismatch ($hash != {expected_esc})"; exit 2 }}
 Log "SHA-256 verified OK: $hash"
@@ -294,6 +295,7 @@ function Log($m) {{ Add-Content -LiteralPath '{log_esc}' -Value ("[{{0}}] $m" -f
 Log "Starting Portable update (old PID={pid}) -> {tag}"
 Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 500
+if (-not (Test-Path -LiteralPath '{asset_esc}')) {{ Log "Archive not found (already applied/cleaned); exiting"; exit 0 }}
 $hash = (Get-FileHash -LiteralPath '{asset_esc}' -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($hash -ne '{expected_esc}') {{ Log "ERROR: SHA-256 mismatch ($hash != {expected_esc})"; exit 2 }}
 Log "SHA-256 verified OK: $hash"

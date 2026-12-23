@@ -27,14 +27,25 @@ jobs:
         shell: pwsh
         run: |
           $ver = "${{ inputs.version }}".TrimStart('v', 'V')
-          (Get-Content "apps/darkvoid-launcher/src-tauri/Cargo.toml" -Raw) -replace '(?m)^version = ".*"$', "version = `"$ver`"" | Set-Content "apps/darkvoid-launcher/src-tauri/Cargo.toml" -NoNewline
-          $tc = Get-Content "apps/darkvoid-launcher/src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+          $cargoPath = "apps/darkvoid-launcher/src-tauri/Cargo.toml"
+          $cargoRaw = Get-Content $cargoPath -Raw
+          $cargoNew = [regex]::Replace($cargoRaw, '(?m)^version = "[^"]*"\r?$', "version = `"$ver`"", 1)
+          Set-Content $cargoPath $cargoNew -NoNewline
+          $tcPath = "apps/darkvoid-launcher/src-tauri/tauri.conf.json"
+          $tc = Get-Content $tcPath -Raw | ConvertFrom-Json
           $tc.version = $ver
-          $tc | ConvertTo-Json -Depth 10 | Set-Content "apps/darkvoid-launcher/src-tauri/tauri.conf.json"
-          $pkg = Get-Content "apps/darkvoid-launcher/package.json" -Raw | ConvertFrom-Json
+          $tc | ConvertTo-Json -Depth 10 | Set-Content $tcPath
+          $pkgPath = "apps/darkvoid-launcher/package.json"
+          $pkg = Get-Content $pkgPath -Raw | ConvertFrom-Json
           $pkg.version = $ver
-          $pkg | ConvertTo-Json -Depth 10 | Set-Content "apps/darkvoid-launcher/package.json"
-          Write-Host "Stamped version: $ver"
+          $pkg | ConvertTo-Json -Depth 10 | Set-Content $pkgPath
+          Write-Host "=== STAMPED VERSIONS ==="
+          Select-String -Path $cargoPath -Pattern '^version =' | Select-Object -First 1
+          Write-Host ("tauri.conf.json version = {0}" -f (Get-Content $tcPath -Raw | ConvertFrom-Json).version)
+          Write-Host ("package.json version    = {0}" -f (Get-Content $pkgPath -Raw | ConvertFrom-Json).version)
+          if ($cargoNew -notmatch [regex]::Escape("version = `"$ver`"")) {
+            throw "Failed to stamp version $ver into $cargoPath"
+          }
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

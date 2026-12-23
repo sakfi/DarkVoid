@@ -291,6 +291,150 @@ pub fn check_dependencies(
     }
 }
 
+fn download_online_asset(
+    app: &AppHandle,
+    item: &ManifestItem,
+    url: &str,
+    dest: &Path,
+    idx: usize,
+    total: usize,
+) -> Result<String, String> {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    #[cfg(windows)]
+    use std::os::windows::process::CommandExt;
+
+    let work = std::env::temp_dir().join("DarkVoidDeps");
+    let _ = fs::create_dir_all(&work);
+    let dl_path = work.join(format!("{}.download", item.id));
+    let url_esc = url.replace('\'', "''");
+    let dl_esc = dl_path.display().to_string().replace('\'', "''");
+    let ext_dir = work.join(format!("{}-ext", item.id));
+    let ext_esc = ext_dir.display().to_string().replace('\'', "''");
+    let target_name = Path::new(item.rel)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .replace('\'', "''");
+    let is_archive = url.ends_with(".zip") || url.contains("nuget.org/api/v2/package/");
+
+    let ps = format!(
+        r#"
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Net.Http
+$client = [System.Net.Http.HttpClient]::new()
+$client.DefaultRequestHeaders.UserAgent.ParseAdd('DarkVoid-Launcher')
+$resp = $client.GetAsync('{url_esc}', [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+$resp.EnsureSuccessStatusCode() | Out-Null
+$len = $resp.Content.Headers.ContentLength
+$stream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+$out = [System.IO.File]::Create('{dl_esc}')
+$buf = New-Object byte[] 65536
+$read = 0L
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+$lastMs = -200L
+while (($n = $stream.Read($buf, 0, $buf.Length)) -gt 0) {{
+  $out.Write($buf, 0, $n)
+  $read += $n
+  if ($len -gt 0 -and ($sw.ElapsedMilliseconds - $lastMs) -ge 150) {{
+    Write-Output ("PCT=" + [int][math]::Floor(($read * 100.0) / $len))
+    $lastMs = $sw.ElapsedMilliseconds
+  }}
+}}
+$out.Close(); $stream.Close(); $client.Dispose()
+if ({is_archive_flag}) {{
+  if (Test-Path -LiteralPath '{ext_esc}') {{ Remove-Item -Recurse -Force -LiteralPath '{ext_esc}' }}
+  $zipCopy = '{dl_esc}.zip'
+  Copy-Item -Force -LiteralPath '{dl_esc}' -Destination $zipCopy
+  Expand-Archive -LiteralPath $zipCopy -DestinationPath '{ext_esc}' -Force
+  $match = Get-ChildItem -Path '{ext_esc}' -Filter '{target_name}' -Recurse -File | Where-Object {{ $_.FullName -match 'x64' }} | Select-Object -First 1
+  if (-not $match) {{ $match = Get-ChildItem -Path '{ext_esc}' -Filter '{target_name}' -Recurse -File | Select-Object -First 1 }}
+  if (-not $match) {{ throw "Could not find {target_name} inside downloaded package" }}
+  Write-Output ("FOUND=" + $match.FullName)
+}} else {{
+  Write-Output ("FOUND={dl_esc}")
+}}
+"#,
+        is_archive_flag = if is_archive { "$true" } else { "$false" }
+    );
+
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(0x0800_0000);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to start downloader for {}: {e}", item.rel))?;
+
+    let mut found_path = None;
+    if let Some(stdout) = child.stdout.take() {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(p) = line.strip_prefix("PCT=") {
+                let _ = app.emit(
+                    "deps-progress",
+                    DepProgressEvent {
+                        id: item.id.to_string(),
+                        relative_path: item.rel.to_string(),
+                        stage: "downloading".into(),
+                        message: format!("Downloading {}… {}%", item.rel, p.trim()),
+                        done: idx,
+                        total,
+                    },
+                );
+            } else if let Some(fp) = line.strip_prefix("FOUND=") {
+                found_path = Some(fp.trim().to_string());
+            }
+        }
+    }
+
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if !status.success() {
+        let mut err = String::new();
+        if let Some(stderr) = child.stderr.take() {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                err.push_str(&line);
+                err.push(' ');
+            }
+        }
+        return Err(format!("Download failed for {}: {}", item.rel, err.trim()));
+    }
+
+    let src = found_path.ok_or_else(|| format!("Downloader did not locate {} after extract", item.rel))?;
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = dest.with_extension("dll.tmp");
+    fs::copy(&src, &tmp).map_err(|e| e.to_string())?;
+    let hash = sha256_file(&tmp)?;
+    if hash != item.sha256 {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!(
+            "SHA-256 mismatch for {}: expected {}, got {hash}",
+            item.rel, item.sha256
+        ));
+    }
+    if dest.exists() {
+        let _ = fs::remove_file(dest);
+    }
+    fs::rename(&tmp, dest).map_err(|e| e.to_string())?;
+    let _ = fs::remove_dir_all(&ext_dir);
+    let _ = fs::remove_file(&dl_path);
+    let _ = fs::remove_file(format!("{}.zip", dl_path.display()));
+    Ok(hash)
+}
+
+fn official_download_url(id: &str) -> Option<&'static str> {
+    match id {
+        "d3d12-core" => Some("https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.620.2"),
+        _ => None,
+    }
+}
+
 pub fn install_missing_dependencies(
     app: &AppHandle,
     dist_dir: &Path,
@@ -329,47 +473,48 @@ pub fn install_missing_dependencies(
             },
         );
 
-        let src = find_verified_fallback(item, fallback_dirs).ok_or_else(|| {
+        let dst = dist_dir.join(item.rel);
+        if let Some(src) = find_verified_fallback(item, fallback_dirs) {
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("create dir {}: {e}", parent.display()))?;
+            }
+            let tmp = dst.with_extension("dll.tmp");
+            fs::copy(&src, &tmp)
+                .map_err(|e| format!("stage {} -> {}: {e}", src.display(), tmp.display()))?;
+            let staged_hash = sha256_file(&tmp)?;
+            if staged_hash != item.sha256 {
+                let _ = fs::remove_file(&tmp);
+                return Err(format!(
+                    "SHA-256 mismatch for {}: expected {}, got {}",
+                    item.rel, item.sha256, staged_hash
+                ));
+            }
+            if dst.exists() {
+                let _ = fs::remove_file(&dst);
+            }
+            fs::rename(&tmp, &dst)
+                .map_err(|e| format!("commit {}: {e}", dst.display()))?;
+        } else if let Some(url) = official_download_url(item.id) {
+            download_online_asset(app, item, url, &dst, idx, total)?;
+        } else {
+            let msg = format!(
+                "No SHA-256-verified local fallback or direct public URL configured for {} ({}). Set Verified SDK Fallback Dirs in System → Storage & Locations.",
+                item.rel, item.version
+            );
             let _ = app.emit(
                 "deps-progress",
                 DepProgressEvent {
                     id: item.id.to_string(),
                     relative_path: item.rel.to_string(),
                     stage: "failed".into(),
-                    message: format!("No SHA-256-verified fallback found for {}", item.rel),
+                    message: msg.clone(),
                     done: idx + 1,
                     total,
                 },
             );
-            format!(
-                "No SHA-256-verified local fallback available for {} ({})",
-                item.rel, item.version
-            )
-        })?;
-
-        let dst = dist_dir.join(item.rel);
-        if let Some(parent) = dst.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("create dir {}: {e}", parent.display()))?;
+            return Err(msg);
         }
-        let tmp = dst.with_extension("dll.tmp");
-        fs::copy(&src, &tmp)
-            .map_err(|e| format!("stage {} -> {}: {e}", src.display(), tmp.display()))?;
-
-        let staged_hash = sha256_file(&tmp)?;
-        if staged_hash != item.sha256 {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!(
-                "SHA-256 mismatch for {}: expected {}, got {}",
-                item.rel, item.sha256, staged_hash
-            ));
-        }
-
-        if dst.exists() {
-            let _ = fs::remove_file(&dst);
-        }
-        fs::rename(&tmp, &dst)
-            .map_err(|e| format!("commit {}: {e}", dst.display()))?;
 
         let _ = app.emit(
             "deps-progress",
