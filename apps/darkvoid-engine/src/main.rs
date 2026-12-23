@@ -474,11 +474,16 @@ fn main() -> ExitCode {
                 }
             }
         }
+        let jobs = args.prepare_jobs.or_else(|| {
+            std::thread::available_parallelism()
+                .ok()
+                .map(|n| n.get().saturating_sub(2).max(1))
+        });
         println!(
-            "darkvoid-engine [prepare]: mode={:?}, indirect_guard={}, samplers=27-primed, pso_split=depth-sync/color-async",
-            mode, indirect_guard
+            "darkvoid-engine [prepare]: mode={:?}, jobs={:?}, indirect_guard={}, samplers=27-primed, pso_split=depth-sync/color-async",
+            mode, jobs, indirect_guard
         );
-        if let Err(err) = translate::prepare_shaders(paths, mode, args.prepare_jobs) {
+        if let Err(err) = translate::prepare_shaders(paths, mode, jobs) {
             eprintln!("darkvoid-engine: prepare error: {err:#}");
             return ExitCode::from(EngineExitCode::StartupError.as_u8());
         }

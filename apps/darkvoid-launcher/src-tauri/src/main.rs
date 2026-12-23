@@ -18,6 +18,9 @@ use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+#[cfg(windows)]
+const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+
 const BUILD_DIGEST: &str = "7952987A";
 const ENGINE_VERSION: &str = "Series X 1.0.2.1";
 
@@ -1142,8 +1145,36 @@ fn run_warmup(
     include_pipelines: bool,
     include_world_prep: Option<bool>,
 ) -> WarmupState {
-    use tauri::Emitter;
     let include_world_prep = include_world_prep.unwrap_or(true);
+    let hw = query_gpu_info();
+    let initial = WarmupState {
+        status: "running".into(),
+        mode: mode.clone(),
+        include_shaders,
+        include_pipelines,
+        include_world_prep,
+        build_digest: BUILD_DIGEST.into(),
+        gpu_driver: hw.driver_version,
+        stage: "Starting warm-up in background…".into(),
+        world_prep_status: if include_world_prep { "Pending".into() } else { "Skipped".into() },
+        last_updated: "Running…".into(),
+        ..WarmupState::default()
+    };
+    let app_bg = app.clone();
+    std::thread::spawn(move || {
+        run_warmup_worker(app_bg, mode, include_shaders, include_pipelines, include_world_prep);
+    });
+    initial
+}
+
+fn run_warmup_worker(
+    app: tauri::AppHandle,
+    mode: String,
+    include_shaders: bool,
+    include_pipelines: bool,
+    include_world_prep: bool,
+) -> WarmupState {
+    use tauri::Emitter;
     ensure_portable_dirs();
     let start = std::time::Instant::now();
     let hw = query_gpu_info();
@@ -1245,6 +1276,12 @@ fn run_warmup(
                 _ => "balanced",
             };
             let mut cmd = silent_command(&engine);
+            #[cfg(windows)]
+            cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+            let prepare_jobs = std::thread::available_parallelism()
+                .ok()
+                .map(|n| n.get().saturating_sub(2).max(1))
+                .unwrap_or(2);
             cmd.current_dir(&base)
                 .env("LARP_DATA_DIR", saves_dir())
                 .env("LARP_CACHE_DIR", &target_pipelines)
@@ -1259,19 +1296,25 @@ fn run_warmup(
                     "--prepare",
                     "--prepare-mode",
                     prep_mode,
+                    "--prepare-jobs",
+                    &prepare_jobs.to_string(),
                     "--game-exe",
                     &selected_game_exe,
                 ])
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
 
-            emit_state.stage = format!("Running engine --prepare ({prep_mode})…");
+            emit_state.stage = format!("Running engine --prepare ({prep_mode}, {prepare_jobs} threads)…");
             let _ = app.emit("warmup-progress", emit_state.clone());
 
             match cmd.spawn() {
                 Ok(mut child) => {
+                    let mut last_emit = std::time::Instant::now();
                     if let Some(stdout) = child.stdout.take() {
                         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                            if log_lines.len() >= 2000 {
+                                log_lines.remove(0);
+                            }
                             log_lines.push(format!("[warmup] {line}"));
                             // Parse real PROGRESS done/total lines emitted by translate::prepare
                             if let Some(rest) = line.strip_prefix("PROGRESS ") {
@@ -1293,7 +1336,11 @@ fn run_warmup(
                             emit_state.cached = cached;
                             emit_state.elapsed_secs = (start.elapsed().as_secs_f32() * 100.0).round() / 100.0;
                             emit_state.stage = line.chars().take(96).collect();
-                            let _ = app.emit("warmup-progress", emit_state.clone());
+                            // Throttle WebView2 progress emits to ~100 ms so UI stays responsive
+                            if last_emit.elapsed() >= std::time::Duration::from_millis(100) {
+                                let _ = app.emit("warmup-progress", emit_state.clone());
+                                last_emit = std::time::Instant::now();
+                            }
                         }
                     }
                     let mut last_err = String::new();

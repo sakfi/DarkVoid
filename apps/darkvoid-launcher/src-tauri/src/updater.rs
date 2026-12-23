@@ -15,6 +15,12 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[cfg(windows)]
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 
+#[cfg(windows)]
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+#[cfg(windows)]
+const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+
 const REPO: &str = "sakfi/DarkVoid";
 
 #[derive(Debug, Clone, Serialize)]
@@ -166,24 +172,58 @@ fn parse_expected_sha256(sums_text: &str, asset_name: &str) -> Option<String> {
     None
 }
 
-fn spawn_detached_apply_script(script_path: &Path) -> Result<(), String> {
-    let mut cmd = Command::new("powershell");
-    cmd.args([
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-WindowStyle",
-        "Hidden",
-        "-File",
-        &script_path.display().to_string(),
-    ]);
+fn spawn_detached_apply_script(
+    script_path: &Path,
+    target_dir: &Path,
+    target_exe: &Path,
+    old_pid: u32,
+    archive: &Path,
+    expected_sha: &str,
+) -> Result<(), String> {
+    let args = vec![
+        "-NoProfile".to_string(),
+        "-ExecutionPolicy".to_string(),
+        "Bypass".to_string(),
+        "-WindowStyle".to_string(),
+        "Hidden".to_string(),
+        "-File".to_string(),
+        script_path.display().to_string(),
+        "-TargetDir".to_string(),
+        target_dir.display().to_string(),
+        "-TargetExe".to_string(),
+        target_exe.display().to_string(),
+        "-OldPid".to_string(),
+        old_pid.to_string(),
+        "-Archive".to_string(),
+        archive.display().to_string(),
+        "-ExpectedSha".to_string(),
+        expected_sha.to_string(),
+    ];
+
+    let mut cmd = Command::new("powershell.exe");
+    cmd.args(&args);
     #[cfg(windows)]
     {
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
+        cmd.creation_flags(
+            DETACHED_PROCESS | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB,
+        );
     }
-    cmd.spawn()
-        .map_err(|e| format!("Failed to spawn update helper: {e}"))?;
-    Ok(())
+    match cmd.spawn() {
+        Ok(_) => Ok(()),
+        Err(_) => {
+            // Fallback if parent job object disallows breakaway
+            let mut fallback = Command::new("powershell.exe");
+            fallback.args(&args);
+            #[cfg(windows)]
+            {
+                fallback.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+            }
+            fallback
+                .spawn()
+                .map(|_| ())
+                .map_err(|e| format!("Failed to spawn update helper: {e}"))
+        }
+    }
 }
 
 pub fn install_update(app: &AppHandle, version: &str, logs_dir: &Path) -> Result<(), String> {
@@ -266,57 +306,73 @@ pub fn install_update(app: &AppHandle, version: &str, logs_dir: &Path) -> Result
 
     let script_body = match mode {
         InstallMode::InstalledNsis => format!(
-            r#"
+            r#"param([string]$TargetDir, [string]$TargetExe, [int]$OldPid, [string]$Archive, [string]$ExpectedSha)
 $ErrorActionPreference = 'Continue'
-function Log($m) {{ Add-Content -LiteralPath '{log_esc}' -Value ("[{{0}}] $m" -f (Get-Date -Format 'HH:mm:ss')) }}
-Log "Starting NSIS update (old PID={pid}) -> {tag}"
-Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 500
-if (-not (Test-Path -LiteralPath '{asset_esc}')) {{ Log "Archive not found (already applied/cleaned); exiting"; exit 0 }}
-$hash = (Get-FileHash -LiteralPath '{asset_esc}' -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($hash -ne '{expected_esc}') {{ Log "ERROR: SHA-256 mismatch ($hash != {expected_esc})"; exit 2 }}
-Log "SHA-256 verified OK: $hash"
-$p = Start-Process -FilePath '{asset_esc}' -ArgumentList '/S' -Wait -PassThru
-Log "NSIS installer exited with code $($p.ExitCode)"
-Start-Sleep -Milliseconds 400
-Start-Process -FilePath '{exe_esc}' -WorkingDirectory '{dir_esc}'
-Log "Relaunched {exe_esc}"
-Remove-Item -LiteralPath '{work_esc}' -Recurse -Force -ErrorAction SilentlyContinue
-Log "Cleaned up temp staging folder"
+$LogFile = '{log_esc}'
+function Log($m) {{ Add-Content -LiteralPath $LogFile -Value ("[{{0}}] $m" -f (Get-Date -Format 'HH:mm:ss')) }}
+Log "Starting NSIS update (old PID=$OldPid) -> {tag}"
+try {{
+  Wait-Process -Id $OldPid -Timeout 30 -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 1000
+  if (-not (Test-Path -LiteralPath $Archive)) {{ Log "Archive not found (already applied/cleaned); exiting"; exit 0 }}
+  $hash = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($hash -ne $ExpectedSha) {{ Log "ERROR: SHA-256 mismatch ($hash != $ExpectedSha)"; exit 2 }}
+  Log "SHA-256 verified OK: $hash"
+  $p = Start-Process -FilePath $Archive -ArgumentList '/S' -Wait -PassThru
+  Log "NSIS installer exited with code $($p.ExitCode)"
+  Start-Sleep -Milliseconds 400
+  $info = Get-Item -LiteralPath $TargetExe -ErrorAction SilentlyContinue
+  if ($info) {{ Log "Updated exe: $($info.FullName) LastWriteTime=$($info.LastWriteTime) FileVersion=$($info.VersionInfo.FileVersion)" }}
+  Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir
+  Log "Relaunched $TargetExe"
+  Remove-Item -LiteralPath '{work_esc}' -Recurse -Force -ErrorAction SilentlyContinue
+  Log "Cleaned up temp staging folder"
+}} catch {{
+  Log "ERROR: $($_.Exception.Message)"
+  if (Test-Path -LiteralPath $TargetExe) {{ Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir }}
+}}
 "#
         ),
         InstallMode::Portable => {
             let ext_dir = temp_root.join("extracted");
             let ext_esc = ext_dir.display().to_string().replace('\'', "''");
             format!(
-                r#"
+                r#"param([string]$TargetDir, [string]$TargetExe, [int]$OldPid, [string]$Archive, [string]$ExpectedSha)
 $ErrorActionPreference = 'Continue'
-function Log($m) {{ Add-Content -LiteralPath '{log_esc}' -Value ("[{{0}}] $m" -f (Get-Date -Format 'HH:mm:ss')) }}
-Log "Starting Portable update (old PID={pid}) -> {tag}"
-Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 500
-if (-not (Test-Path -LiteralPath '{asset_esc}')) {{ Log "Archive not found (already applied/cleaned); exiting"; exit 0 }}
-$hash = (Get-FileHash -LiteralPath '{asset_esc}' -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($hash -ne '{expected_esc}') {{ Log "ERROR: SHA-256 mismatch ($hash != {expected_esc})"; exit 2 }}
-Log "SHA-256 verified OK: $hash"
-if (Test-Path -LiteralPath '{ext_esc}') {{ Remove-Item -LiteralPath '{ext_esc}' -Recurse -Force -ErrorAction SilentlyContinue }}
-New-Item -ItemType Directory -Force -Path '{ext_esc}' | Out-Null
-Expand-Archive -LiteralPath '{asset_esc}' -DestinationPath '{ext_esc}' -Force
-$foundExe = Get-ChildItem -Path '{ext_esc}' -Filter 'DarkVoid.exe' -Recurse -File | Select-Object -First 1
-if (-not $foundExe) {{ Log "ERROR: DarkVoid.exe not found inside extracted archive"; exit 3 }}
-$srcRoot = $foundExe.Directory.FullName
-Log "Copying files from $srcRoot -> {dir_esc} (skipping data\)"
-foreach ($item in Get-ChildItem -Path $srcRoot -Force) {{
-  if ($item.Name -ieq 'data') {{ continue }}
-  Copy-Item -Path $item.FullName -Destination '{dir_esc}' -Recurse -Force
-  Log "Copied $($item.Name)"
+$LogFile = '{log_esc}'
+function Log($m) {{ Add-Content -LiteralPath $LogFile -Value ("[{{0}}] $m" -f (Get-Date -Format 'HH:mm:ss')) }}
+Log "Starting Portable update (old PID=$OldPid) -> {tag} target=$TargetDir"
+try {{
+  Wait-Process -Id $OldPid -Timeout 30 -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 1000
+  if (-not (Test-Path -LiteralPath $Archive)) {{ Log "Archive not found (already applied/cleaned); exiting"; exit 0 }}
+  $hash = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($hash -ne $ExpectedSha) {{ Log "ERROR: SHA-256 mismatch ($hash != $ExpectedSha)"; exit 2 }}
+  Log "SHA-256 verified OK: $hash"
+  if (Test-Path -LiteralPath '{ext_esc}') {{ Remove-Item -LiteralPath '{ext_esc}' -Recurse -Force -ErrorAction SilentlyContinue }}
+  New-Item -ItemType Directory -Force -Path '{ext_esc}' | Out-Null
+  Expand-Archive -LiteralPath $Archive -DestinationPath '{ext_esc}' -Force
+  $foundExe = Get-ChildItem -Path '{ext_esc}' -Filter 'DarkVoid.exe' -Recurse -File | Select-Object -First 1
+  if (-not $foundExe) {{ Log "ERROR: DarkVoid.exe not found inside extracted archive"; exit 3 }}
+  $srcRoot = $foundExe.Directory.FullName
+  Log "Copying files from $srcRoot -> $TargetDir (skipping data\)"
+  foreach ($item in Get-ChildItem -Path $srcRoot -Force) {{
+    if ($item.Name -ieq 'data') {{ continue }}
+    Copy-Item -Path $item.FullName -Destination $TargetDir -Recurse -Force -ErrorAction Stop
+    Log "Copied $($item.Name)"
+  }}
+  $info = Get-Item -LiteralPath $TargetExe -ErrorAction SilentlyContinue
+  if ($info) {{ Log "Updated exe: $($info.FullName) LastWriteTime=$($info.LastWriteTime) FileVersion=$($info.VersionInfo.FileVersion)" }}
+  Start-Sleep -Milliseconds 300
+  Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir
+  Log "Relaunched $TargetExe"
+  Remove-Item -LiteralPath '{ext_esc}' -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath '{work_esc}' -Recurse -Force -ErrorAction SilentlyContinue
+  Log "Cleaned up extracted folder and archive"
+}} catch {{
+  Log "ERROR: $($_.Exception.Message)"
+  if (Test-Path -LiteralPath $TargetExe) {{ Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir }}
 }}
-Start-Sleep -Milliseconds 300
-Start-Process -FilePath '{exe_esc}' -WorkingDirectory '{dir_esc}'
-Log "Relaunched {exe_esc}"
-Remove-Item -LiteralPath '{ext_esc}' -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath '{work_esc}' -Recurse -Force -ErrorAction SilentlyContinue
-Log "Cleaned up extracted folder and archive"
 "#
             )
         }
@@ -327,7 +383,8 @@ Log "Cleaned up extracted folder and archive"
     write_update_log(logs_dir, &logs);
 
     emit(app, "restarting", 100, "Restarting DarkVoid…");
-    spawn_detached_apply_script(&helper_script)?;
+    spawn_detached_apply_script(&helper_script, &exe_dir, &current_exe, pid, &asset_path, &expected)?;
+    std::thread::sleep(std::time::Duration::from_millis(200));
     app.exit(0);
     Ok(())
 }
