@@ -317,8 +317,12 @@ pub struct WarmupState {
     pub mode: String,
     pub include_shaders: bool,
     pub include_pipelines: bool,
+    pub include_world_prep: bool,
     pub shaders_ready: bool,
     pub pipelines_ready: bool,
+    pub world_prep_ready: bool,
+    pub world_prep_status: String,
+    pub world_prep_percent: u8,
     pub build_digest: String,
     pub gpu_driver: String,
     pub translated: usize,
@@ -338,8 +342,12 @@ impl Default for WarmupState {
             mode: "essential".into(),
             include_shaders: true,
             include_pipelines: true,
+            include_world_prep: true,
             shaders_ready: false,
             pipelines_ready: false,
+            world_prep_ready: false,
+            world_prep_status: "Idle".into(),
+            world_prep_percent: 0,
             build_digest: BUILD_DIGEST.into(),
             gpu_driver: "unknown".into(),
             translated: 0,
@@ -1064,8 +1072,10 @@ fn run_warmup(
     mode: String,
     include_shaders: bool,
     include_pipelines: bool,
+    include_world_prep: Option<bool>,
 ) -> WarmupState {
     use tauri::Emitter;
+    let include_world_prep = include_world_prep.unwrap_or(true);
     ensure_portable_dirs();
     let start = std::time::Instant::now();
     let hw = query_gpu_info();
@@ -1255,6 +1265,14 @@ fn run_warmup(
 
     let mut pipelines_built = 0usize;
     let mut pipelines_ok = !include_pipelines;
+    let mut world_prep_ok = !include_world_prep;
+    let mut world_prep_status = if include_world_prep {
+        "Pending".to_string()
+    } else {
+        "Skipped".to_string()
+    };
+    let mut world_prep_percent = 0u8;
+
     if include_pipelines {
         let _ = fs::create_dir_all(&target_pipelines);
         // Count REAL files inside pipelines cache (never fabricate a 4800/1850 number)
@@ -1281,11 +1299,64 @@ fn run_warmup(
         }
     }
 
+    if include_world_prep && error_detail.is_empty() {
+        let engine = base.join("darkvoid-engine.exe");
+        let stop_arg = if mode == "complete" { "world" } else { "menu" };
+        emit_state.stage = format!("Stage 2 (Kelvaroq): World Preparation ({stop_arg})…");
+        let _ = app.emit("warmup-progress", emit_state.clone());
+
+        let out = silent_command(&engine)
+            .current_dir(&base)
+            .env("LARP_DATA_DIR", saves_dir())
+            .env("LARP_CACHE_DIR", &target_pipelines)
+            .env("DARKVOID_SHADER_DIR", &target_shaders)
+            .args([
+                "--config",
+                &config_file_path().display().to_string(),
+                "--shader-manifest",
+                &manifest_path.display().to_string(),
+                "--world-prep",
+                "--world-prep-stop",
+                stop_arg,
+            ])
+            .output();
+        match out {
+            Ok(res) => {
+                let stdout = String::from_utf8_lossy(&res.stdout).to_string();
+                for line in stdout.lines() {
+                    log_lines.push(line.to_string());
+                    if let Some(json_str) = line.strip_prefix("WORLD_PREP_PROGRESS=")
+                        && let Ok(val) = serde_json::from_str::<serde_json::Value>(json_str)
+                    {
+                        if let Some(b) = val.get("blobs_cached").and_then(|v| v.as_u64()) {
+                            pipelines_built = pipelines_built.max(b as usize);
+                        }
+                        if let Some(pct) = val.get("world_prep_percent").and_then(|v| v.as_u64()) {
+                            world_prep_percent = pct.min(100) as u8;
+                        }
+                        if let Some(st) = val.get("world_prep_status").and_then(|v| v.as_str()) {
+                            world_prep_status = st.to_string();
+                        }
+                    }
+                }
+                if res.status.success() {
+                    world_prep_ok = true;
+                } else {
+                    error_detail = format!("World prep exited with {:?}", res.status.code());
+                }
+            }
+            Err(e) => {
+                error_detail = format!("Failed to invoke --world-prep: {e}");
+                log_lines.push(format!("ERROR: {error_detail}"));
+            }
+        }
+    }
+
     let elapsed_secs = ((start.elapsed().as_secs_f32() * 100.0).round() / 100.0).max(0.01);
     let mut state = WarmupState {
         status: if !error_detail.is_empty() {
             "error".into()
-        } else if include_shaders && include_pipelines && shaders_ok && pipelines_ok && translated > 0 {
+        } else if include_shaders && include_pipelines && shaders_ok && pipelines_ok && world_prep_ok && translated > 0 {
             "warmed".into()
         } else {
             "needs_warmup".into()
@@ -1293,8 +1364,12 @@ fn run_warmup(
         mode,
         include_shaders,
         include_pipelines,
+        include_world_prep,
         shaders_ready: include_shaders && shaders_ok,
         pipelines_ready: include_pipelines && pipelines_ok,
+        world_prep_ready: include_world_prep && world_prep_ok,
+        world_prep_status,
+        world_prep_percent,
         build_digest: BUILD_DIGEST.into(),
         gpu_driver: hw.driver_version.clone(),
         translated,
@@ -1304,10 +1379,10 @@ fn run_warmup(
         elapsed_secs,
         stage: if !error_detail.is_empty() {
             format!("Error — {error_detail}")
-        } else if include_shaders && include_pipelines && shaders_ok && pipelines_ok && translated > 0 {
-            "Ready — Shaders & Pipelines warmed".into()
+        } else if include_shaders && include_pipelines && shaders_ok && pipelines_ok && world_prep_ok && translated > 0 {
+            "Ready — Stage 1 (VODKA Shaders) & Stage 2 (Kelvaroq Pipelines/World Prep)".into()
         } else {
-            "Partial warm-up — enable both Shaders & Pipelines".into()
+            "Partial warm-up — enable Shaders, Pipelines & World Prep".into()
         },
         error_detail,
         last_updated: "Just now".into(),
@@ -1356,7 +1431,7 @@ fn verify_warmup() -> WarmupState {
 #[tauri::command]
 fn rebuild_warmup(app: tauri::AppHandle, mode: String) -> WarmupState {
     let _ = fs::remove_file(pipelines_dir().join("pso-warmup.manifest.json"));
-    run_warmup(app, mode, true, true)
+    run_warmup(app, mode, true, true, Some(true))
 }
 
 #[tauri::command]

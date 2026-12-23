@@ -32,6 +32,7 @@ mod shader_manifest;
 mod subrender;
 #[allow(dead_code, unused_imports, unused_variables, clippy::all)]
 mod translate;
+mod world_prep;
 #[allow(dead_code, unused_imports, unused_variables, clippy::all)]
 mod weather;
 
@@ -321,6 +322,14 @@ struct Args {
     /// Worker thread count for --prepare.
     #[arg(long)]
     prepare_jobs: Option<usize>,
+
+    /// Run Stage 2 Kelvaroq-style pipeline cache & world-preparation pass.
+    #[arg(long)]
+    world_prep: bool,
+
+    /// Stage 2 stop target (menu or world).
+    #[arg(long, default_value = "world")]
+    world_prep_stop: String,
 }
 
 fn apply_runtime_options(cfg: &GraphicsConfig) {
@@ -421,6 +430,33 @@ fn main() -> ExitCode {
             manifest_summary,
         );
         return ExitCode::from(EngineExitCode::Normal.as_u8());
+    }
+
+    if args.world_prep {
+        let stop_mode = world_prep::WorldPrepStop::from_arg(&args.world_prep_stop);
+        world_prep::set_record_only(stop_mode == world_prep::WorldPrepStop::Menu);
+        let cache_dir = std::env::var_os("LARP_CACHE_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("data/cache/pipelines"));
+        println!(
+            "darkvoid-engine [world-prep]: stop={:?}, cache_dir={}",
+            stop_mode,
+            cache_dir.display()
+        );
+        match world_prep::run_world_prep(&cache_dir, stop_mode) {
+            Ok(p) => {
+                world_prep::note_pipeline_created();
+                println!(
+                    "darkvoid-engine [world-prep]: done (blobs={}, status={})",
+                    p.blobs_cached, p.world_prep_status
+                );
+                return ExitCode::from(EngineExitCode::Normal.as_u8());
+            }
+            Err(err) => {
+                eprintln!("darkvoid-engine: world-prep error: {err:#}");
+                return ExitCode::from(EngineExitCode::StartupError.as_u8());
+            }
+        }
     }
 
     if args.prepare {

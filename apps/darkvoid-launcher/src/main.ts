@@ -124,8 +124,12 @@ interface WarmupState {
   mode: string
   include_shaders: boolean
   include_pipelines: boolean
+  include_world_prep: boolean
   shaders_ready: boolean
   pipelines_ready: boolean
+  world_prep_ready: boolean
+  world_prep_status: string
+  world_prep_percent: number
   build_digest: string
   gpu_driver: string
   translated: number
@@ -609,10 +613,17 @@ function renderWarmup(): string {
         </div>
         <div class="setting-row">
           <div class="setting-label-wrap">
-            <div class="setting-label">Pipelines (PSO Cache Directory)</div>
+            <div class="setting-label">Pipelines (D3D12 PSO Cache)</div>
             <div class="setting-hint">${esc(state.paths?.pipelines_dir || state.ws?.pipelines_dir || '')}</div>
           </div>
           <input type="checkbox" class="toggle" id="wu-pipelines" ${w?.include_pipelines !== false ? 'checked' : ''} />
+        </div>
+        <div class="setting-row">
+          <div class="setting-label-wrap">
+            <div class="setting-label">World Preparation (Stage 2 · Kelvaroq)</div>
+            <div class="setting-hint">Pre-indexes pipeline library &amp; world-batch state (${w?.mode === 'complete' ? 'world stop · 20s quiet' : 'menu stop · 10s quiet'})</div>
+          </div>
+          <input type="checkbox" class="toggle" id="wu-world" ${w?.include_world_prep !== false ? 'checked' : ''} />
         </div>
         <div class="setting-row">
           <div class="setting-label-wrap">
@@ -652,6 +663,10 @@ function renderWarmup(): string {
             <div class="metric-label">Elapsed Time</div>
             <div class="metric-value">${esc(w?.elapsed_secs ?? 0)}s</div>
           </div>
+        </div>
+        <div class="metric-box" style="margin-top:10px;">
+          <div class="metric-label">World Prep (Stage 2)</div>
+          <div style="font-size:13px;font-weight:600;margin-top:3px;">${esc(w?.world_prep_status || 'Idle')}</div>
         </div>
         <div style="margin-top:10px;font-size:11.5px;color:var(--fg-subtle);">
           Build Digest: <strong>${esc(state.ws?.build_digest || '7952987A')}</strong> · Driver: <strong>${esc(state.hw?.driver_version || 'unknown')}</strong>
@@ -1705,10 +1720,12 @@ function bindEvents() {
           const mode = (document.getElementById('wu-mode') as HTMLSelectElement | null)?.value || 'essential'
           const incS = (document.getElementById('wu-shaders') as HTMLInputElement | null)?.checked ?? true
           const incP = (document.getElementById('wu-pipelines') as HTMLInputElement | null)?.checked ?? true
+          const incW = (document.getElementById('wu-world') as HTMLInputElement | null)?.checked ?? true
           state.warmup = await invoke<WarmupState>('run_warmup', {
             mode,
             includeShaders: incS,
             includePipelines: incP,
+            includeWorldPrep: incW,
           })
           notify('Warm-up complete')
         } else if (action === 'warmup-verify') {
