@@ -20,7 +20,6 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const BUILD_DIGEST: &str = "7952987A";
 const ENGINE_VERSION: &str = "Series X 1.0.2.1";
-const LAUNCHER_VERSION: &str = "DarkVoid v1.0.0";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -779,7 +778,7 @@ fn get_workspace_info() -> WorkspaceInfo {
         cut_toggles_available,
         detected_build: format!("{ENGINE_VERSION} · {BUILD_DIGEST}"),
         build_digest: BUILD_DIGEST.into(),
-        launcher_version: LAUNCHER_VERSION.into(),
+        launcher_version: format!("DarkVoid v{}", env!("CARGO_PKG_VERSION")),
         default_game_exe: String::new(),
         default_game_exists: false,
     }
@@ -1639,6 +1638,27 @@ fn read_logs() -> String {
     }
 }
 
+fn resolved_shader_replace_dir() -> PathBuf {
+    let target_replace = data_shaders_dir().join("shader-replace");
+    if target_replace.is_dir() {
+        return target_replace;
+    }
+    let base_replace = resolve_base_dir().join("shader-replace");
+    if base_replace.is_dir() {
+        return base_replace;
+    }
+    target_replace
+}
+
+/// Shared cache/path contract used identically by both `Warm-up` (`--prepare`) and `PLAY`.
+fn apply_shared_engine_env(cmd: &mut Command) {
+    cmd.env("LARP_DATA_DIR", saves_dir())
+        .env("LARP_CACHE_DIR", pipelines_dir())
+        .env("LARP_SHADER_REPLACE", resolved_shader_replace_dir())
+        .env("DARKVOID_SHADER_DIR", data_shaders_dir())
+        .env("DARKVOID_ZLIB_CACHE_DIR", zlib_cache_dir());
+}
+
 #[tauri::command]
 fn launch_game(game_exe: String, console: String, dry_run: bool) -> Result<String, String> {
     ensure_portable_dirs();
@@ -1648,20 +1668,23 @@ fn launch_game(game_exe: String, console: String, dry_run: bool) -> Result<Strin
         return Err(format!("darkvoid-engine.exe not found at {}", engine.display()));
     }
     let mut cmd = silent_command(&engine);
-    cmd.current_dir(&base)
-        .env("LARP_DATA_DIR", saves_dir())
-        .env("LARP_CACHE_DIR", pipelines_dir())
-        .env("DARKVOID_SHADER_DIR", data_shaders_dir())
-        .env("DARKVOID_ZLIB_CACHE_DIR", zlib_cache_dir())
-        .args([
-            "--config",
-            &config_file_path().display().to_string(),
-            "--console",
-            &console,
-        ]);
+    cmd.current_dir(&base);
+    apply_shared_engine_env(&mut cmd);
+    cmd.args([
+        "--config",
+        &config_file_path().display().to_string(),
+        "--console",
+        &console,
+    ]);
     let manifest = shader_manifest_file();
     if manifest.is_file() {
         cmd.args(["--shader-manifest", &manifest.display().to_string()]);
+    }
+    // Skip redundant launch-time preparation when Stage 1 + Stage 2 are already warm & match digest/driver
+    let warmup = get_warmup_status();
+    if warmup.status == "warmed" {
+        cmd.env("DARKVOID_SKIP_PREPARE", "1");
+        cmd.env("LARP_SKIP_PREPARE", "1");
     }
     if dry_run {
         cmd.arg("--dry-run");
@@ -1674,7 +1697,11 @@ fn launch_game(game_exe: String, console: String, dry_run: bool) -> Result<Strin
     }
     cmd.args(["--game-exe", &game_exe]);
     cmd.spawn().map_err(|e| format!("Failed to spawn engine: {e}"))?;
-    Ok(format!("Launched DarkVoid ({console})"))
+    Ok(if warmup.status == "warmed" {
+        format!("Launched DarkVoid ({console}) from warm cache")
+    } else {
+        format!("Launched DarkVoid ({console})")
+    })
 }
 
 #[tauri::command]

@@ -29,6 +29,18 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "resources": {
+      "../../../target/release/darkvoid-engine.exe": "darkvoid-engine.exe",
+      "../../../target/release/darkvoid-watch.exe": "darkvoid-watch.exe",
+      "../../../target/release/darkvoid-cli.exe": "darkvoid-cli.exe",
+      "../../../target/release/darkvoid-nvprofile.exe": "darkvoid-nvprofile.exe",
+      "../../../scripts/get-runtimes.ps1": "scripts/get-runtimes.ps1",
+      "../../../scripts/build-shaders.ps1": "scripts/build-shaders.ps1",
+      "../../../mods/vise-adapter.json": "mods/vise-adapter.json",
+      "../../../LICENSE": "LICENSE",
+      "../../../DISCLAIMER.md": "DISCLAIMER.md",
+      "../../../README.md": "README.md"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

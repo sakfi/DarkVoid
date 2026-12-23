@@ -255,41 +255,66 @@ pub fn install_update(app: &AppHandle, version: &str, logs_dir: &Path) -> Result
     logs.push(format!("SHA-256 OK: {actual}"));
 
     emit(app, "applying", 100, "Applying update & restarting…");
-    let helper_script = work_dir.join("apply-update.ps1");
+    let helper_script = temp_root.join("apply-update.ps1");
+    let log_file = temp_root.join("update.log");
     let asset_esc = asset_path.display().to_string().replace('\'', "''");
-    let temp_esc = temp_root.display().to_string().replace('\'', "''");
+    let work_esc = work_dir.display().to_string().replace('\'', "''");
+    let log_esc = log_file.display().to_string().replace('\'', "''");
     let exe_esc = current_exe.display().to_string().replace('\'', "''");
     let dir_esc = exe_dir.display().to_string().replace('\'', "''");
+    let expected_esc = expected.replace('\'', "''");
 
     let script_body = match mode {
         InstallMode::InstalledNsis => format!(
             r#"
-$ErrorActionPreference = 'SilentlyContinue'
-Wait-Process -Id {pid} -Timeout 30
-Start-Sleep -Milliseconds 300
+$ErrorActionPreference = 'Continue'
+function Log($m) {{ Add-Content -LiteralPath '{log_esc}' -Value ("[{{0}}] $m" -f (Get-Date -Format 'HH:mm:ss')) }}
+Log "Starting NSIS update (old PID={pid}) -> {tag}"
+Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 500
+$hash = (Get-FileHash -LiteralPath '{asset_esc}' -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($hash -ne '{expected_esc}') {{ Log "ERROR: SHA-256 mismatch ($hash != {expected_esc})"; exit 2 }}
+Log "SHA-256 verified OK: $hash"
 $p = Start-Process -FilePath '{asset_esc}' -ArgumentList '/S' -Wait -PassThru
+Log "NSIS installer exited with code $($p.ExitCode)"
 Start-Sleep -Milliseconds 400
 Start-Process -FilePath '{exe_esc}' -WorkingDirectory '{dir_esc}'
-Remove-Item -LiteralPath '{temp_esc}' -Recurse -Force
+Log "Relaunched {exe_esc}"
+Remove-Item -LiteralPath '{work_esc}' -Recurse -Force -ErrorAction SilentlyContinue
+Log "Cleaned up temp staging folder"
 "#
         ),
         InstallMode::Portable => {
-            let ext_dir = work_dir.join("extracted");
+            let ext_dir = temp_root.join("extracted");
             let ext_esc = ext_dir.display().to_string().replace('\'', "''");
             format!(
                 r#"
-$ErrorActionPreference = 'SilentlyContinue'
-Wait-Process -Id {pid} -Timeout 30
-Start-Sleep -Milliseconds 400
+$ErrorActionPreference = 'Continue'
+function Log($m) {{ Add-Content -LiteralPath '{log_esc}' -Value ("[{{0}}] $m" -f (Get-Date -Format 'HH:mm:ss')) }}
+Log "Starting Portable update (old PID={pid}) -> {tag}"
+Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 500
+$hash = (Get-FileHash -LiteralPath '{asset_esc}' -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($hash -ne '{expected_esc}') {{ Log "ERROR: SHA-256 mismatch ($hash != {expected_esc})"; exit 2 }}
+Log "SHA-256 verified OK: $hash"
+if (Test-Path -LiteralPath '{ext_esc}') {{ Remove-Item -LiteralPath '{ext_esc}' -Recurse -Force -ErrorAction SilentlyContinue }}
 New-Item -ItemType Directory -Force -Path '{ext_esc}' | Out-Null
 Expand-Archive -LiteralPath '{asset_esc}' -DestinationPath '{ext_esc}' -Force
-foreach ($item in Get-ChildItem -Path '{ext_esc}' -Force) {{
+$foundExe = Get-ChildItem -Path '{ext_esc}' -Filter 'DarkVoid.exe' -Recurse -File | Select-Object -First 1
+if (-not $foundExe) {{ Log "ERROR: DarkVoid.exe not found inside extracted archive"; exit 3 }}
+$srcRoot = $foundExe.Directory.FullName
+Log "Copying files from $srcRoot -> {dir_esc} (skipping data\)"
+foreach ($item in Get-ChildItem -Path $srcRoot -Force) {{
   if ($item.Name -ieq 'data') {{ continue }}
   Copy-Item -Path $item.FullName -Destination '{dir_esc}' -Recurse -Force
+  Log "Copied $($item.Name)"
 }}
 Start-Sleep -Milliseconds 300
 Start-Process -FilePath '{exe_esc}' -WorkingDirectory '{dir_esc}'
-Remove-Item -LiteralPath '{temp_esc}' -Recurse -Force
+Log "Relaunched {exe_esc}"
+Remove-Item -LiteralPath '{ext_esc}' -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath '{work_esc}' -Recurse -Force -ErrorAction SilentlyContinue
+Log "Cleaned up extracted folder and archive"
 "#
             )
         }

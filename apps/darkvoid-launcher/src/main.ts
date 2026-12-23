@@ -1339,7 +1339,7 @@ function updateDynamicShell() {
   if (statusDot) statusDot.className = `dot ${state.ws?.engine_present ? 'ok' : 'warn'}`
   const statusLines = document.querySelectorAll('.status-card-line')
   if (statusLines[0]) statusLines[0].textContent = state.ws?.detected_build || 'Series X 1.0.2.1 · 7952987A'
-  if (statusLines[1]) statusLines[1].textContent = state.ws?.launcher_version || 'DarkVoid v1.0.0'
+  if (statusLines[1]) statusLines[1].textContent = state.ws?.launcher_version || ''
 
   const hasGame = hasSelectedGame()
   const bottomDot = document.querySelector('.bottombar-summary .dot')
@@ -1424,7 +1424,7 @@ function render() {
               <span class="dot ${state.ws?.engine_present ? 'ok' : 'warn'}"></span>
             </div>
             <div class="status-card-line">${esc(state.ws?.detected_build || 'Series X 1.0.2.1 · 7952987A')}</div>
-            <div class="status-card-line">${esc(state.ws?.launcher_version || 'DarkVoid v1.0.0')}</div>
+            <div class="status-card-line">${esc(state.ws?.launcher_version || '')}</div>
             <button class="btn btn-sm btn-ghost" data-action="check-updates" style="margin-top:6px;width:100%;font-size:11px;padding:4px 8px;" id="sidebar-update-btn">Check for Updates</button>
           </div>
         </aside>

@@ -23,6 +23,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Stamp release version into Cargo.toml, tauri.conf.json & package.json
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version }}".TrimStart('v', 'V')
+          (Get-Content "apps/darkvoid-launcher/src-tauri/Cargo.toml" -Raw) -replace '(?m)^version = ".*"$', "version = `"$ver`"" | Set-Content "apps/darkvoid-launcher/src-tauri/Cargo.toml" -NoNewline
+          $tc = Get-Content "apps/darkvoid-launcher/src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+          $tc.version = $ver
+          $tc | ConvertTo-Json -Depth 10 | Set-Content "apps/darkvoid-launcher/src-tauri/tauri.conf.json"
+          $pkg = Get-Content "apps/darkvoid-launcher/package.json" -Raw | ConvertFrom-Json
+          $pkg.version = $ver
+          $pkg | ConvertTo-Json -Depth 10 | Set-Content "apps/darkvoid-launcher/package.json"
+          Write-Host "Stamped version: $ver"
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
