@@ -297,12 +297,8 @@ pub fn install_update(app: &AppHandle, version: &str, logs_dir: &Path) -> Result
     emit(app, "applying", 100, "Applying update & restarting…");
     let helper_script = temp_root.join("apply-update.ps1");
     let log_file = temp_root.join("update.log");
-    let asset_esc = asset_path.display().to_string().replace('\'', "''");
     let work_esc = work_dir.display().to_string().replace('\'', "''");
     let log_esc = log_file.display().to_string().replace('\'', "''");
-    let exe_esc = current_exe.display().to_string().replace('\'', "''");
-    let dir_esc = exe_dir.display().to_string().replace('\'', "''");
-    let expected_esc = expected.replace('\'', "''");
 
     let script_body = match mode {
         InstallMode::InstalledNsis => format!(
