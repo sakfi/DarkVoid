@@ -12,7 +12,7 @@ impl Layout<'_> {
                 Block::Header(version) => {
                     widgets::logo(&mut canvas, t, Point::new(r.x, r.y), ROW);
                     let brand = TextStyle::new(Face::ItalicBlack, 15.0);
-                    let end = left(&mut canvas, r.x + ROW + 7.0, y, "VODKA", brand, t.fg);
+                    let end = left(&mut canvas, r.x + ROW + 7.0, y, "DarkVoid", brand, t.fg);
                     let version = fit(version, VALUE, r.right() - end - 10.0);
                     right(&mut canvas, r.right(), y, &version, VALUE, t.muted);
                 }
@@ -35,7 +35,7 @@ impl Layout<'_> {
                 Block::Meter { label, value, fraction, warn } => {
                     let bar = Rect::new(r.x + 106.0, y - 2.5, r.width - 106.0 - 72.0, 5.0);
                     if let Some(f) = fraction.filter(|f| f.is_finite()) {
-                        widgets::meter(&mut canvas, t, bar, f.clamp(0.0, 1.0), false);
+                        widgets::meter(&mut canvas, t, bar, f.clamp(0.0, 1.0), true);
                     }
                     left(&mut canvas, r.x, y, label, LABEL, t.muted);
                     let colour = if warn { t.warn } else { t.fg };

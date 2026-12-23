@@ -90,17 +90,17 @@ impl Theme {
     }
 
     pub const EMBER: Self = Self {
-        bg: Rgb::hex(0x0c0b0a),
-        panel: Rgb::hex(0x141210),
-        surface: Rgb::hex(0x1c1917),
-        hover: Rgb::hex(0x26221f),
-        line: Rgb::hex(0x2a2522),
-        line_strong: Rgb::hex(0x433b35),
-        fg: Rgb::hex(0xf5f2ee),
-        muted: Rgb::hex(0xa89f96),
-        subtle: Rgb::hex(0x736a62),
-        accent: Rgb::hex(0xf97316),
-        on_accent: Rgb::hex(0x140900),
+        bg: Rgb::hex(0x0f1219),
+        panel: Rgb::hex(0x141824),
+        surface: Rgb::hex(0x1a2030),
+        hover: Rgb::hex(0x222a3e),
+        line: Rgb::hex(0x242c3d),
+        line_strong: Rgb::hex(0x33405c),
+        fg: Rgb::hex(0xf1f5f9),
+        muted: Rgb::hex(0x94a3b8),
+        subtle: Rgb::hex(0x64748b),
+        accent: Rgb::hex(0x38bdf8),
+        on_accent: Rgb::hex(0x06101b),
         ok: Rgb::hex(0x4ade80),
         warn: Rgb::hex(0xfbbf24),
         on_warn: Rgb::hex(0x1a1200),
@@ -251,7 +251,7 @@ impl Theme {
         danger: Rgb::hex(0xffffff),
     };
 
-    /// The launcher sends `ember;accent=#f97316;...`. A named preset resets
+    /// The launcher sends `ember;accent=#38bdf8;...`. A named preset resets
     /// the palette. Apply overrides before choosing text for the coloured fills.
     pub fn parse(spec: &str) -> Self {
         let mut theme = Self::EMBER;

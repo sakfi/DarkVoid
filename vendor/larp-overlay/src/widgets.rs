@@ -18,57 +18,31 @@ fn centered(canvas: &mut Canvas, rect: Rect, label: &str, style: TextStyle, colo
     canvas.text(Point::new(x, y), &label, style, colour);
 }
 
-/// The VODKA mark, a rounded square `size` wide.
+/// The DarkVoid Eclipse mark, a rounded square `size` wide.
 pub fn logo(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32) {
-    // Keep the two closed paths in the original SVG's coordinates.
-    enum Edge {
-        Line(i16, i16),
-        Quad(i16, i16, i16, i16),
-    }
-    use Edge::{Line, Quad};
-    const SQUARE: &[Edge] = &[
-        Line(588, 630), Quad(588, 545, 673, 545), Line(863, 545), Quad(948, 545, 948, 630),
-        Line(948, 823), Quad(948, 908, 863, 908), Line(673, 908), Quad(588, 908, 588, 823),
-    ];
-    const GLYPH: &[Edge] = &[
-        Line(622, 644), Quad(615, 621, 636, 621), Line(690, 621), Quad(708, 621, 715, 640),
-        Line(766, 780), Line(825, 655), Quad(852, 585, 916, 612), Quad(929, 619, 922, 632),
-        Quad(858, 618, 835, 671), Quad(882, 637, 907, 666), Quad(868, 655, 814, 716),
-        Quad(865, 681, 893, 696), Quad(853, 696, 798, 766), Quad(830, 734, 875, 732),
-        Line(818, 841), Quad(807, 861, 790, 861), Line(749, 861), Quad(721, 861, 708, 831),
-    ];
-    const STEPS: usize = 8;
     if !size.is_finite() || size <= 0.0 {
         return;
     }
-    // viewBox="588 545 360 363", centred in a square viewport.
-    let scale = size / 363.0;
-    let point = |x, y| Point::new(at.x + (f32::from(x) - 586.5) * scale, at.y + (f32::from(y) - 545.0) * scale);
-    let mut points = Vec::with_capacity(GLYPH.len() * STEPS);
-    for (path, colour) in [(SQUARE, theme.accent), (GLYPH, theme.on_accent)] {
-        points.clear();
-        let mut start = at;
-        for edge in path {
-            match *edge {
-                Line(x, y) => {
-                    start = point(x, y);
-                    points.push(start);
-                }
-                Quad(cx, cy, x, y) => {
-                    let control = point(cx, cy);
-                    let end = point(x, y);
-                    for i in 1..=STEPS {
-                        let t = i as f32 / STEPS as f32;
-                        let u = 1.0 - t;
-                        let quad = |a, b, c| u * u * a + 2.0 * u * t * b + t * t * c;
-                        points.push(Point::new(quad(start.x, control.x, end.x), quad(start.y, control.y, end.y)));
-                    }
-                    start = end;
-                }
-            }
-        }
-        canvas.polygon(&points, colour);
+    let rect = Rect::new(at.x, at.y, size, size);
+    let radius = size * 0.24;
+    let cyan = theme.accent;
+    let violet = Rgb::hex(0x8b5cf6);
+    // Horizontal cyan -> violet gradient rounded badge.
+    let scale = canvas.scale();
+    let first = (rect.x * scale).floor() as i32;
+    let last = (rect.right() * scale).ceil() as i32;
+    let denom = rect.width.max(1.0);
+    for col in first..last {
+        let x = col as f32 / scale;
+        let t = ((x + 0.5 / scale - rect.x) / denom).clamp(0.0, 1.0);
+        let strip = Rect::new(x, rect.y, 1.0 / scale, rect.height);
+        canvas.clipped(strip, |c| c.rounded(rect, radius, cyan.mix(violet, t)));
     }
+    // Eclipse ring and dark inner core.
+    let center = rect.center();
+    canvas.circle(center, size * 0.31, theme.on_accent);
+    canvas.circle(center, size * 0.20, cyan.mix(violet, 0.5));
+    canvas.circle(center, size * 0.13, theme.bg);
 }
 
 const CAP_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 12.0);
@@ -329,7 +303,25 @@ const METER_RADIUS: f32 = 2.5;
 pub fn meter(canvas: &mut Canvas, theme: &Theme, rect: Rect, fraction: f32, accent: bool) {
     canvas.rounded(rect, METER_RADIUS, theme.line_strong);
     let filled = Rect { width: rect.width * unit(fraction), ..rect };
-    canvas.rounded(filled, METER_RADIUS, if accent { theme.accent } else { theme.fg });
+    if filled.width <= 0.0 {
+        return;
+    }
+    if accent {
+        let scale = canvas.scale();
+        let start_color = theme.accent;
+        let end_color = Rgb::hex(0x8b5cf6);
+        let first = (filled.x * scale).floor() as i32;
+        let last = (filled.right() * scale).ceil() as i32;
+        let denom = rect.width.max(1.0);
+        for col in first..last {
+            let x = col as f32 / scale;
+            let t = ((x + 0.5 / scale - rect.x) / denom).clamp(0.0, 1.0);
+            let strip = Rect::new(x, filled.y, 1.0 / scale, filled.height);
+            canvas.clipped(strip, |c| c.rounded(filled, METER_RADIUS, start_color.mix(end_color, t)));
+        }
+    } else {
+        canvas.rounded(filled, METER_RADIUS, theme.fg);
+    }
 }
 
 const SEGMENT_RADIUS: f32 = 3.0;
