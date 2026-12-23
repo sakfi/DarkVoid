@@ -256,6 +256,12 @@ interface UpdateInfo {
   message: string
 }
 
+interface UpdateProgressEvent {
+  stage: 'downloading' | 'verifying' | 'applying' | 'restarting' | 'error'
+  percent: number
+  message: string
+}
+
 const DEFAULT_CORE: CoreQualityConfig = {
   console_profile: 'series_s',
   quality_preset: 'balanced',
@@ -292,7 +298,9 @@ const state = {
   depProgress: null as DepProgressEvent | null,
   depBusy: false,
   updateInfo: null as UpdateInfo | null,
+  updateProgress: null as UpdateProgressEvent | null,
   checkingUpdate: false,
+  installingUpdate: false,
   artwork: {} as Record<string, ArtworkPayload>,
   modsText: 'Click Refresh to scan loaded mods and hooks.',
   modsCount: 0,
@@ -1094,10 +1102,18 @@ function renderSystem(): string {
               : ''
         }</span>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-sm" data-action="check-updates" ${state.checkingUpdate ? 'disabled' : ''}>${state.checkingUpdate ? 'Checking…' : 'Check for Updates'}</button>
+          <button class="btn btn-sm" data-action="check-updates" ${state.checkingUpdate || state.installingUpdate ? 'disabled' : ''}>${state.checkingUpdate ? 'Checking…' : 'Check for Updates'}</button>
           ${
-            state.updateInfo?.update_available && state.updateInfo.release_url
-              ? `<button class="btn btn-sm btn-primary" data-action="open-release">Download Update</button>`
+            state.updateInfo?.update_available && state.updateInfo.latest_version
+              ? `<button class="btn btn-sm btn-primary" data-action="install-update" ${state.installingUpdate ? 'disabled' : ''}>${
+                  state.installingUpdate
+                    ? state.updateProgress?.stage === 'verifying'
+                      ? 'Verifying…'
+                      : state.updateProgress?.stage === 'applying' || state.updateProgress?.stage === 'restarting'
+                        ? 'Restarting…'
+                        : `Updating… ${state.updateProgress?.percent ?? 0}%`
+                    : `Update: ${esc(state.updateInfo.latest_version)}`
+                }</button>`
               : ''
           }
         </div>
@@ -1338,12 +1354,28 @@ function updateDynamicShell() {
 
   const updBtn = document.getElementById('sidebar-update-btn') as HTMLButtonElement | null
   if (updBtn) {
-    updBtn.disabled = state.checkingUpdate
-    updBtn.textContent = state.checkingUpdate
-      ? 'Checking…'
-      : state.updateInfo?.update_available
-        ? `Update: ${state.updateInfo.latest_version}`
-        : 'Check for Updates'
+    updBtn.disabled = state.checkingUpdate || state.installingUpdate
+    if (state.installingUpdate) {
+      const stage = state.updateProgress?.stage
+      updBtn.className = 'btn btn-sm btn-primary'
+      updBtn.textContent =
+        stage === 'verifying'
+          ? 'Verifying…'
+          : stage === 'applying' || stage === 'restarting'
+            ? 'Restarting…'
+            : `Updating… ${state.updateProgress?.percent ?? 0}%`
+    } else if (state.checkingUpdate) {
+      updBtn.className = 'btn btn-sm btn-ghost'
+      updBtn.textContent = 'Checking…'
+    } else if (state.updateInfo?.update_available && state.updateInfo.latest_version) {
+      updBtn.className = 'btn btn-sm btn-primary'
+      updBtn.dataset.action = 'install-update'
+      updBtn.textContent = `Update: ${state.updateInfo.latest_version}`
+    } else {
+      updBtn.className = 'btn btn-sm btn-ghost'
+      updBtn.dataset.action = 'check-updates'
+      updBtn.textContent = 'Check for Updates'
+    }
   }
 
   requestAnimationFrame(updateNavIndicator)
@@ -1796,6 +1828,17 @@ function bindEvents() {
             state.checkingUpdate = false
             render()
           }
+        } else if (action === 'install-update' && state.updateInfo?.latest_version) {
+          state.installingUpdate = true
+          state.updateProgress = { stage: 'downloading', percent: 0, message: 'Starting update…' }
+          render()
+          try {
+            await invoke('install_update', { version: state.updateInfo.latest_version })
+          } catch (err) {
+            state.installingUpdate = false
+            notify(`Update failed: ${String(err)}`)
+            render()
+          }
         } else if (action === 'open-release' && state.updateInfo?.release_url) {
           await invoke('open_release_url', { url: state.updateInfo.release_url })
         } else if (action === 'check-deps') {
@@ -1902,6 +1945,13 @@ async function bootstrap() {
       })
       await listen<WarmupState>('warmup-progress', (ev) => {
         state.warmup = ev.payload
+        render()
+      })
+      await listen<UpdateProgressEvent>('update-progress', (ev) => {
+        state.updateProgress = ev.payload
+        if (ev.payload.stage === 'error') {
+          state.installingUpdate = false
+        }
         render()
       })
     } catch {

@@ -3,6 +3,7 @@
 mod deps;
 mod discovery;
 mod saves_import;
+mod updater;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1815,6 +1816,12 @@ fn open_release_url(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn install_update(app: tauri::AppHandle, version: String) -> Result<(), String> {
+    ensure_portable_dirs();
+    updater::install_update(&app, &version, &logs_dir())
+}
+
+#[tauri::command]
 fn open_folder(target: String) -> Result<(), String> {
     ensure_portable_dirs();
     let path = match target.as_str() {
@@ -1884,6 +1891,7 @@ fn main() {
             run_verify_runtimes,
             run_benchmark,
             check_for_updates,
+            install_update,
             open_release_url,
             open_folder,
         ])

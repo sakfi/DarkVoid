@@ -1,0 +1,306 @@
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter};
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[cfg(windows)]
+const DETACHED_PROCESS: u32 = 0x0000_0008;
+
+const REPO: &str = "sakfi/DarkVoid";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateProgressEvent {
+    pub stage: String,
+    pub percent: u8,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallMode {
+    Portable,
+    InstalledNsis,
+}
+
+impl InstallMode {
+    pub fn asset_name(self, version: &str) -> String {
+        let v = version.trim().trim_start_matches(['v', 'V']);
+        match self {
+            Self::Portable => format!("DarkVoid-Portable-v{v}-x64.zip"),
+            Self::InstalledNsis => format!("DarkVoid-Setup-v{v}-x64.exe"),
+        }
+    }
+}
+
+pub fn detect_install_mode(exe_dir: &Path) -> InstallMode {
+    if exe_dir.join("uninstall.exe").is_file() {
+        InstallMode::InstalledNsis
+    } else {
+        InstallMode::Portable
+    }
+}
+
+fn silent_ps(script: &str) -> Command {
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script]);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+fn write_update_log(logs_dir: &Path, lines: &[String]) {
+    let _ = fs::create_dir_all(logs_dir);
+    let _ = fs::write(logs_dir.join("update.log"), lines.join("\n"));
+}
+
+fn emit(app: &AppHandle, stage: &str, percent: u8, message: impl Into<String>) {
+    let _ = app.emit(
+        "update-progress",
+        UpdateProgressEvent {
+            stage: stage.to_string(),
+            percent,
+            message: message.into(),
+        },
+    );
+}
+
+fn download_with_progress(
+    app: &AppHandle,
+    url: &str,
+    dest: &Path,
+    logs: &mut Vec<String>,
+) -> Result<(), String> {
+    let url_esc = url.replace('\'', "''");
+    let dest_esc = dest.display().to_string().replace('\'', "''");
+    let ps = format!(
+        r#"
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Net.Http
+$client = [System.Net.Http.HttpClient]::new()
+$client.DefaultRequestHeaders.UserAgent.ParseAdd('DarkVoid-Launcher')
+$resp = $client.GetAsync('{url_esc}', [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+$resp.EnsureSuccessStatusCode() | Out-Null
+$total = $resp.Content.Headers.ContentLength
+$stream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+$out = [System.IO.File]::Create('{dest_esc}')
+$buf = New-Object byte[] 65536
+$read = 0L
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+$lastMs = -200L
+while (($n = $stream.Read($buf, 0, $buf.Length)) -gt 0) {{
+  $out.Write($buf, 0, $n)
+  $read += $n
+  if ($total -gt 0 -and ($sw.ElapsedMilliseconds - $lastMs) -ge 100) {{
+    $pct = [int][math]::Floor(($read * 100.0) / $total)
+    Write-Output "PCT=$pct"
+    $lastMs = $sw.ElapsedMilliseconds
+  }}
+}}
+$out.Close(); $stream.Close(); $client.Dispose()
+Write-Output 'PCT=100'
+"#
+    );
+
+    let mut child = silent_ps(&ps)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to launch downloader: {e}"))?;
+
+    if let Some(stdout) = child.stdout.take() {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(p) = line.strip_prefix("PCT=")
+                && let Ok(pct) = p.trim().parse::<u8>()
+            {
+                emit(
+                    app,
+                    "downloading",
+                    pct.min(100),
+                    format!("Downloading update… {pct}%"),
+                );
+            }
+        }
+    }
+
+    let status = child
+        .wait()
+        .map_err(|e| format!("Failed waiting for download: {e}"))?;
+    if !status.success() {
+        let mut err_text = String::new();
+        if let Some(stderr) = child.stderr.take() {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                err_text.push_str(&line);
+                err_text.push(' ');
+            }
+        }
+        let msg = format!("Download failed for {url}: {}", err_text.trim());
+        logs.push(msg.clone());
+        return Err(msg);
+    }
+    Ok(())
+}
+
+fn parse_expected_sha256(sums_text: &str, asset_name: &str) -> Option<String> {
+    for line in sums_text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let hash = parts.next()?;
+        let name = parts.next()?.trim_start_matches('*');
+        if name.eq_ignore_ascii_case(asset_name) && hash.len() == 64 {
+            return Some(hash.to_ascii_lowercase());
+        }
+    }
+    None
+}
+
+fn spawn_detached_apply_script(script_path: &Path) -> Result<(), String> {
+    let mut cmd = Command::new("powershell");
+    cmd.args([
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Hidden",
+        "-File",
+        &script_path.display().to_string(),
+    ]);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
+    }
+    cmd.spawn()
+        .map_err(|e| format!("Failed to spawn update helper: {e}"))?;
+    Ok(())
+}
+
+pub fn install_update(app: &AppHandle, version: &str, logs_dir: &Path) -> Result<(), String> {
+    let clean_ver = version.trim().trim_start_matches(['v', 'V']);
+    let tag = format!("v{clean_ver}");
+    let current_exe =
+        std::env::current_exe().map_err(|e| format!("Cannot resolve current exe: {e}"))?;
+    let exe_dir = current_exe
+        .parent()
+        .ok_or_else(|| "Cannot resolve exe directory".to_string())?
+        .to_path_buf();
+    let mode = detect_install_mode(&exe_dir);
+    let asset_name = mode.asset_name(clean_ver);
+    let pid = std::process::id();
+
+    let mut logs = vec![
+        format!("DarkVoid updater started: target={tag}, mode={mode:?}, asset={asset_name}"),
+        format!("Current exe: {}", current_exe.display()),
+    ];
+
+    let temp_root = std::env::temp_dir().join("DarkVoidUpdate");
+    let work_dir = temp_root.join(&tag);
+    let _ = fs::remove_dir_all(&work_dir);
+    fs::create_dir_all(&work_dir)
+        .map_err(|e| format!("Failed to create temp update dir: {e}"))?;
+
+    let base_url = format!("https://github.com/{REPO}/releases/download/{tag}");
+    let sums_url = format!("{base_url}/SHA256SUMS.txt");
+    let asset_url = format!("{base_url}/{asset_name}");
+    let sums_path = work_dir.join("SHA256SUMS.txt");
+    let asset_path = work_dir.join(&asset_name);
+
+    emit(app, "downloading", 0, format!("Downloading {asset_name}…"));
+    if let Err(e) = download_with_progress(app, &sums_url, &sums_path, &mut logs) {
+        let _ = fs::remove_dir_all(&work_dir);
+        write_update_log(logs_dir, &logs);
+        emit(app, "error", 0, &e);
+        return Err(e);
+    }
+    if let Err(e) = download_with_progress(app, &asset_url, &asset_path, &mut logs) {
+        let _ = fs::remove_dir_all(&work_dir);
+        write_update_log(logs_dir, &logs);
+        emit(app, "error", 0, &e);
+        return Err(e);
+    }
+
+    emit(app, "verifying", 100, "Verifying SHA-256 checksum…");
+    let sums_text = fs::read_to_string(&sums_path)
+        .map_err(|e| format!("Failed to read SHA256SUMS.txt: {e}"))?;
+    let expected = parse_expected_sha256(&sums_text, &asset_name).ok_or_else(|| {
+        let msg = format!("SHA256SUMS.txt does not contain an entry for {asset_name}");
+        logs.push(msg.clone());
+        let _ = fs::remove_dir_all(&work_dir);
+        write_update_log(logs_dir, &logs);
+        emit(app, "error", 0, &msg);
+        msg
+    })?;
+    let actual = crate::deps::sha256_file(&asset_path)?;
+    if actual != expected {
+        let msg = format!(
+            "SHA-256 verification failed for {asset_name}: expected {expected}, got {actual}"
+        );
+        logs.push(msg.clone());
+        let _ = fs::remove_dir_all(&work_dir);
+        write_update_log(logs_dir, &logs);
+        emit(app, "error", 0, &msg);
+        return Err(msg);
+    }
+    logs.push(format!("SHA-256 OK: {actual}"));
+
+    emit(app, "applying", 100, "Applying update & restarting…");
+    let helper_script = work_dir.join("apply-update.ps1");
+    let asset_esc = asset_path.display().to_string().replace('\'', "''");
+    let temp_esc = temp_root.display().to_string().replace('\'', "''");
+    let exe_esc = current_exe.display().to_string().replace('\'', "''");
+    let dir_esc = exe_dir.display().to_string().replace('\'', "''");
+
+    let script_body = match mode {
+        InstallMode::InstalledNsis => format!(
+            r#"
+$ErrorActionPreference = 'SilentlyContinue'
+Wait-Process -Id {pid} -Timeout 30
+Start-Sleep -Milliseconds 300
+$p = Start-Process -FilePath '{asset_esc}' -ArgumentList '/S' -Wait -PassThru
+Start-Sleep -Milliseconds 400
+Start-Process -FilePath '{exe_esc}' -WorkingDirectory '{dir_esc}'
+Remove-Item -LiteralPath '{temp_esc}' -Recurse -Force
+"#
+        ),
+        InstallMode::Portable => {
+            let ext_dir = work_dir.join("extracted");
+            let ext_esc = ext_dir.display().to_string().replace('\'', "''");
+            format!(
+                r#"
+$ErrorActionPreference = 'SilentlyContinue'
+Wait-Process -Id {pid} -Timeout 30
+Start-Sleep -Milliseconds 400
+New-Item -ItemType Directory -Force -Path '{ext_esc}' | Out-Null
+Expand-Archive -LiteralPath '{asset_esc}' -DestinationPath '{ext_esc}' -Force
+foreach ($item in Get-ChildItem -Path '{ext_esc}' -Force) {{
+  if ($item.Name -ieq 'data') {{ continue }}
+  Copy-Item -Path $item.FullName -Destination '{dir_esc}' -Recurse -Force
+}}
+Start-Sleep -Milliseconds 300
+Start-Process -FilePath '{exe_esc}' -WorkingDirectory '{dir_esc}'
+Remove-Item -LiteralPath '{temp_esc}' -Recurse -Force
+"#
+            )
+        }
+    };
+
+    fs::write(&helper_script, script_body)
+        .map_err(|e| format!("Failed to write update helper script: {e}"))?;
+    write_update_log(logs_dir, &logs);
+
+    emit(app, "restarting", 100, "Restarting DarkVoid…");
+    spawn_detached_apply_script(&helper_script)?;
+    app.exit(0);
+    Ok(())
+}
