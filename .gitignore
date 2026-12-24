@@ -54,6 +54,7 @@ libxess*.dll
 libxell*.dll
 amd_fidelityfx*.dll
 MFGUnlocker.dll
+!apps/darkvoid-launcher/src-tauri/resources/mfg/MFGUnlocker.dll
 SDL3.dll
 D3D12Core.dll
 dlss-int8/

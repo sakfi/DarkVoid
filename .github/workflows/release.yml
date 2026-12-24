@@ -96,6 +96,7 @@ jobs:
             "$stage/data/shaders", `
             "$stage/data/cache/pipelines", `
             "$stage/data/cache/zlib", `
+            "$stage/mfg", `
             "$stage/scripts" | Out-Null
 
           Copy-Item -Force "apps/darkvoid-launcher/src-tauri/target/release/DarkVoid.exe" "$stage/"
@@ -103,6 +104,7 @@ jobs:
           Copy-Item -Force "target/release/darkvoid-watch.exe" "$stage/"
           Copy-Item -Force "target/release/darkvoid-cli.exe" "$stage/"
           Copy-Item -Force "target/release/darkvoid-nvprofile.exe" "$stage/"
+          Copy-Item -Force "apps/darkvoid-launcher/src-tauri/resources/mfg/MFGUnlocker.dll" "$stage/mfg/MFGUnlocker.dll"
           Copy-Item -Force "scripts/get-runtimes.ps1" "$stage/scripts/"
           Copy-Item -Force "scripts/build-shaders.ps1" "$stage/scripts/"
           Copy-Item -Force "LICENSE", "DISCLAIMER.md", "README.md" "$stage/"

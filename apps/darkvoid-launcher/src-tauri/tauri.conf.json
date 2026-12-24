@@ -37,6 +37,7 @@
       "../../../scripts/get-runtimes.ps1": "scripts/get-runtimes.ps1",
       "../../../scripts/build-shaders.ps1": "scripts/build-shaders.ps1",
       "../../../mods/vise-adapter.json": "mods/vise-adapter.json",
+      "resources/mfg/MFGUnlocker.dll": "mfg/MFGUnlocker.dll",
       "../../../LICENSE": "LICENSE",
       "../../../DISCLAIMER.md": "DISCLAIMER.md",
       "../../../README.md": "README.md"
