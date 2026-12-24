@@ -80,6 +80,7 @@ pub struct CoreQualityConfig {
     pub texture_quality: String,
     pub draw_distance_scale: u32,
     pub crowd_traffic_density: u32,
+    pub skip_intro: bool,
 }
 
 impl Default for CoreQualityConfig {
@@ -97,6 +98,7 @@ impl Default for CoreQualityConfig {
             texture_quality: "high".into(),
             draw_distance_scale: 100,
             crowd_traffic_density: 100,
+            skip_intro: true,
         }
     }
 }
@@ -852,6 +854,7 @@ fn auto_optimize_config(mut cfg: GraphicsConfig) -> (GraphicsConfig, String) {
         texture_quality: tex.into(),
         draw_distance_scale: draw_dist,
         crowd_traffic_density: density,
+        skip_intro: cfg.core.skip_intro,
     };
     cfg.gpu.indirect_guard = false;
     cfg.gpu.vram_spill_allowed = false;
@@ -1727,11 +1730,20 @@ fn launch_game(game_exe: String, console: String, dry_run: bool) -> Result<Strin
     if manifest.is_file() {
         cmd.args(["--shader-manifest", &manifest.display().to_string()]);
     }
-    // Skip redundant launch-time preparation when Stage 1 + Stage 2 are already warm & match digest/driver
+    let cfg = load_graphics_config();
+    if cfg.core.skip_intro {
+        cmd.arg("--skip-intro");
+        cmd.env("DARKVOID_SKIP_INTRO", "1");
+        cmd.env("LARP_SKIP_INTRO", "1");
+    }
+    // Skip redundant launch-time preparation & blocking banner when Stage 1 + Stage 2 are warm
     let warmup = get_warmup_status();
     if warmup.status == "warmed" {
         cmd.env("DARKVOID_SKIP_PREPARE", "1");
         cmd.env("LARP_SKIP_PREPARE", "1");
+        cmd.env("LARP_LAZY_PIPELINES", "1");
+        cmd.env("LARP_PRELOAD_NO_DEPTH", "auto");
+        cmd.env("LARP_PIPELINE_BANNER", "off");
     }
     if dry_run {
         cmd.arg("--dry-run");
@@ -1742,12 +1754,26 @@ fn launch_game(game_exe: String, console: String, dry_run: bool) -> Result<Strin
     if !game_path.is_file() {
         return Err(format!("Game executable not found: {}", game_path.display()));
     }
+    // Capture runtime stdout/stderr to data\logs\engine.log (rotating previous run)
+    let log_dir = logs_dir();
+    let _ = fs::create_dir_all(&log_dir);
+    let engine_log = log_dir.join("engine.log");
+    let prev_log = log_dir.join("engine.previous.log");
+    if engine_log.is_file() {
+        let _ = fs::rename(&engine_log, &prev_log);
+    }
+    if let Ok(log_file) = fs::File::create(&engine_log) {
+        if let Ok(err_file) = log_file.try_clone() {
+            cmd.stdout(std::process::Stdio::from(log_file))
+                .stderr(std::process::Stdio::from(err_file));
+        }
+    }
     cmd.args(["--game-exe", &game_exe]);
     cmd.spawn().map_err(|e| format!("Failed to spawn engine: {e}"))?;
     Ok(if warmup.status == "warmed" {
-        format!("Launched DarkVoid ({console}) from warm cache")
+        format!("Launched DarkVoid ({console}) from warm cache (log: data\\logs\\engine.log)")
     } else {
-        format!("Launched DarkVoid ({console})")
+        format!("Launched DarkVoid ({console}) (log: data\\logs\\engine.log)")
     })
 }
 

@@ -330,6 +330,10 @@ struct Args {
     /// Stage 2 stop target (menu or world).
     #[arg(long, default_value = "world")]
     world_prep_stop: String,
+
+    /// Pass intro-skip arguments to the title (also honored via DARKVOID_SKIP_INTRO=1).
+    #[arg(long)]
+    skip_intro: bool,
 }
 
 fn apply_runtime_options(cfg: &GraphicsConfig) {
@@ -510,6 +514,15 @@ fn main() -> ExitCode {
         Console::SeriesS
     };
 
+    let skip_intro = args.skip_intro
+        || std::env::var_os("DARKVOID_SKIP_INTRO").is_some_and(|v| v == "1")
+        || std::env::var_os("LARP_SKIP_INTRO").is_some_and(|v| v == "1");
+    let mut title_args: Vec<String> = Vec::new();
+    if skip_intro {
+        title_args.push("-skipIntro".to_string());
+        println!("darkvoid-engine: skip_intro enabled (forwarding -skipIntro to title)");
+    }
+
     let _watchdog = WatchdogGuard::spawn_if_present();
     if let Err(err) = run::run(
         &exe,
@@ -519,7 +532,7 @@ fn main() -> ExitCode {
         console,
         None,
         None,
-        &[],
+        &title_args,
     ) {
         let msg = format!("{err:#}");
         eprintln!("darkvoid-engine: runtime error: {msg}");

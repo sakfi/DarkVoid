@@ -29,6 +29,7 @@ interface CoreQualityConfig {
   texture_quality: string
   draw_distance_scale: number
   crowd_traffic_density: number
+  skip_intro: boolean
 }
 
 interface NeuralRenderingConfig {
@@ -275,6 +276,7 @@ const DEFAULT_CORE: CoreQualityConfig = {
   texture_quality: 'high',
   draw_distance_scale: 100,
   crowd_traffic_density: 100,
+  skip_intro: true,
 }
 
 const state = {
@@ -793,6 +795,13 @@ function renderGraphics(): string {
               <div class="setting-label">Reflex Frame Warp ${modifiedDot(c.reflex_frame_warp !== DEFAULT_CORE.reflex_frame_warp)}</div>
             </div>
             <input type="checkbox" class="toggle" data-core-bool="reflex_frame_warp" ${c.reflex_frame_warp ? 'checked' : ''} />
+          </div>
+          <div class="setting-row">
+            <div class="setting-label-wrap">
+              <div class="setting-label">Skip Intro Videos ${modifiedDot(c.skip_intro !== DEFAULT_CORE.skip_intro)}</div>
+              <div class="setting-hint">Pass --skip-intro to jump past opening videos on launch</div>
+            </div>
+            <input type="checkbox" class="toggle" data-core-bool="skip_intro" ${c.skip_intro ? 'checked' : ''} />
           </div>
           <div class="setting-row">
             <div class="setting-label-wrap">
@@ -1639,7 +1648,14 @@ function bindEvents() {
       render()
       try {
         state.depReport = await invoke<DependencyReport>('install_missing_dependencies', { ids: [id] })
-        notify(`Updated ${id} — ok=${state.depReport.ok}/${state.depReport.total}`)
+        const row = state.depReport.rows.find((r) => r.id === id)
+        if (row && row.status === 'ok') {
+          notify(`Updated ${id} — ok=${state.depReport.ok}/${state.depReport.total}`)
+        } else if (row && row.optional) {
+          notify(`Skipped optional ${id} (not in public archive; use Verified SDK Fallback Dirs) — ok=${state.depReport.ok}/${state.depReport.total}`)
+        } else {
+          notify(`Failed to install ${id} — ok=${state.depReport.ok}/${state.depReport.total}`)
+        }
       } catch (err) {
         notify(`Install failed: ${String(err)}`)
       } finally {

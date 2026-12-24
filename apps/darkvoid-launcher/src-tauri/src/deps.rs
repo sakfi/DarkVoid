@@ -21,7 +21,7 @@ const MANIFEST: &[ManifestItem] = &[
     ManifestItem { id: "dlss-sr", name: "NVIDIA DLSS Super Resolution", group: "DLSS", rel: r"dlss\nvngx_dlss.dll", alt: &[r"streamline\nvngx_dlss.dll", r"native\streamline\nvngx_dlss.dll"], version: "310.9.16.0", sha256: "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e", optional: false },
     ManifestItem { id: "dlss-rr", name: "NVIDIA DLSS Ray Reconstruction", group: "DLSS", rel: r"dlss\nvngx_dlssd.dll", alt: &[r"streamline\nvngx_dlssd.dll", r"native\streamline\nvngx_dlssd.dll"], version: "310.9.16.0", sha256: "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee", optional: false },
     ManifestItem { id: "dlss-fg", name: "NVIDIA DLSS Frame Generation", group: "Streamline", rel: r"streamline\nvngx_dlssg.dll", alt: &[r"native\streamline\nvngx_dlssg.dll"], version: "310.9.16.0", sha256: "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7", optional: false },
-    ManifestItem { id: "reflex-latewarp", name: "NVIDIA Reflex 2 Frame Warp", group: "Latewarp", rel: r"streamline\nvngx_latewarp.dll", alt: &[r"native\streamline\nvngx_latewarp.dll"], version: "Reflex2", sha256: "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2", optional: true },
+    ManifestItem { id: "reflex-latewarp", name: "NVIDIA Reflex 2 Frame Warp", group: "Latewarp", rel: r"streamline\nvngx_latewarp.dll", alt: &[r"dlss\nvngx_latewarp.dll", r"native\streamline\nvngx_latewarp.dll"], version: "310.7.0.0", sha256: "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2", optional: true },
     ManifestItem { id: "sl-common", name: "Streamline Common", group: "Streamline", rel: r"streamline\sl.common.dll", alt: &[r"native\streamline\sl.common.dll"], version: "2.14.16.0", sha256: "38eea3b4209afc455636ea372b5933d65fcc13becec6c84d101dcfc4d8648f75", optional: false },
     ManifestItem { id: "sl-dlss-g", name: "Streamline DLSS-G", group: "Streamline", rel: r"streamline\sl.dlss_g.dll", alt: &[r"native\streamline\sl.dlss_g.dll"], version: "2.14.16.0", sha256: "3ed9538df724993bea8a050195a6a78b9c8c8a566d5b05ade477aab3c390e90f", optional: false },
     ManifestItem { id: "sl-interposer", name: "Streamline Interposer", group: "Streamline", rel: r"streamline\sl.interposer.dll", alt: &[r"native\streamline\sl.interposer.dll"], version: "2.14.16.0", sha256: "b1d7395aebd7b9722841d64dcf7433680020b6a8e421f851c16d5ba0c2182edf", optional: false },
@@ -436,8 +436,7 @@ fn official_download_url(id: &str) -> Option<&'static str> {
         "dlss-sr" => Some("https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlss.dll"),
         "dlss-rr" => Some("https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlssd.dll"),
         "dlss-fg" => Some("https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlssg.dll"),
-        "reflex-latewarp"
-        | "sl-common"
+        "sl-common"
         | "sl-dlss-g"
         | "sl-interposer"
         | "sl-pcl"

@@ -145,9 +145,12 @@ pub fn world_stop(quiet: Duration, elapsed: Duration) -> Option<&'static str> {
     (quiet >= WORLD_QUIET).then_some("world batch pipeline creations went quiet (20s)")
 }
 
-fn count_cache_blobs(dir: &Path) -> (u64, Vec<String>) {
+fn count_files_in(dir: &Path, sample_limit: usize) -> (u64, Vec<String>) {
     let mut count = 0u64;
     let mut names = Vec::new();
+    if !dir.is_dir() {
+        return (0, names);
+    }
     let mut stack = vec![dir.to_path_buf()];
     while let Some(curr) = stack.pop() {
         let Ok(rd) = fs::read_dir(&curr) else {
@@ -163,7 +166,7 @@ fn count_cache_blobs(dir: &Path) -> (u64, Vec<String>) {
                     continue;
                 }
                 count += 1;
-                if names.len() < 512 {
+                if names.len() < sample_limit {
                     names.push(name);
                 }
             }
@@ -186,30 +189,59 @@ fn write_progress(cache_dir: &Path, progress: &PrepProgress) {
 }
 
 /// Runs Stage 2 pipeline cache indexing and world-preparation state check inside `cache_dir`
-/// (`<DarkVoidRoot>\data\cache\pipelines\`). Emits real JSON progress lines to stdout so the
-/// launcher can stream accurate counters without mock values.
+/// (`<DarkVoidRoot>\data\cache\pipelines\`). Separates actual D3D12 PSO blobs (`pipelines\`)
+/// from translated shaders (`shaders\`) so `world-prep` never falsely reports 100% Ready
+/// before PSOs are actually built.
 pub fn run_world_prep(cache_dir: &Path, stop_mode: WorldPrepStop) -> Result<PrepProgress> {
     let start = Instant::now();
     fs::create_dir_all(cache_dir)?;
 
-    let (existing_blobs, blob_names) = count_cache_blobs(cache_dir);
+    let pso_dir = cache_dir.join("pipelines");
+    let shader_dir = cache_dir.join("shaders");
+    let (pso_blobs, blob_names) = if pso_dir.is_dir() {
+        count_files_in(&pso_dir, 512)
+    } else {
+        (0, Vec::new())
+    };
+    let (shader_blobs, _) = if shader_dir.is_dir() {
+        count_files_in(&shader_dir, 0)
+    } else {
+        (0, Vec::new())
+    };
+
     let expected = match stop_mode {
-        WorldPrepStop::Menu => MENU_LEAST.max(existing_blobs),
-        WorldPrepStop::World => WORLD_RECORDS.max(existing_blobs),
+        WorldPrepStop::Menu => MENU_LEAST.max(pso_blobs),
+        WorldPrepStop::World => WORLD_RECORDS.max(pso_blobs),
+    };
+    let pct = if expected > 0 {
+        ((pso_blobs.saturating_mul(100)) / expected).min(100) as u8
+    } else {
+        0
+    };
+    let status = if pso_blobs >= expected && pso_blobs > 0 {
+        format!("Ready ({pso_blobs} PSO blobs, {shader_blobs} shaders cached)")
+    } else if pso_blobs > 0 {
+        format!(
+            "Partial ({pso_blobs}/{expected} PSO blobs, {shader_blobs} shaders cached — remaining PSOs record during play)"
+        )
+    } else if shader_blobs > 0 {
+        format!("Shaders cached ({shader_blobs}); 0 PSO blobs built yet")
+    } else {
+        "Cache empty — run Stage 1 or launch title to build PSOs".into()
     };
 
     let progress = PrepProgress {
-        phase: "scanning_pipeline_cache".into(),
-        stop_mode,
-        pipelines_created: existing_blobs,
-        pipelines_expected: expected,
-        blobs_cached: existing_blobs,
-        world_prep_percent: if existing_blobs > 0 { 100 } else { 50 },
-        world_prep_status: if existing_blobs > 0 {
-            format!("Ready ({existing_blobs} cached PSO blob(s))")
+        phase: if pso_blobs >= expected && pso_blobs > 0 {
+            "ready".into()
         } else {
-            "Cache indexed — PSOs build on first launch".into()
+            "scanning_pipeline_cache".into()
         },
+        stop_mode,
+        pipelines_created: pso_blobs,
+        pipelines_expected: expected,
+        blobs_cached: pso_blobs,
+        world_prep_percent: pct,
+        world_prep_status: status,
         elapsed_ms: start.elapsed().as_millis() as u64,
         updated_unix_ms: now_unix_ms(),
         cache_dir: cache_dir.display().to_string(),
@@ -221,9 +253,11 @@ pub fn run_world_prep(cache_dir: &Path, stop_mode: WorldPrepStop) -> Result<Prep
         .map(|s| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")))
         .collect();
     let list_json = format!(
-        "{{\"stop_mode\":\"{}\",\"blob_count\":{},\"sample_blobs\":[{}],\"updated_unix_ms\":{}}}",
+        "{{\"stop_mode\":\"{}\",\"pso_blob_count\":{},\"shader_blob_count\":{},\"expected\":{},\"sample_blobs\":[{}],\"updated_unix_ms\":{}}}",
         stop_mode.as_str(),
-        existing_blobs,
+        pso_blobs,
+        shader_blobs,
+        expected,
         list_items.join(","),
         progress.updated_unix_ms
     );
