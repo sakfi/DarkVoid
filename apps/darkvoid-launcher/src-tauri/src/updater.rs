@@ -13,9 +13,6 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[cfg(windows)]
-const DETACHED_PROCESS: u32 = 0x0000_0008;
-
-#[cfg(windows)]
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
 #[cfg(windows)]
@@ -172,56 +169,50 @@ fn parse_expected_sha256(sums_text: &str, asset_name: &str) -> Option<String> {
     None
 }
 
-fn spawn_detached_apply_script(
-    script_path: &Path,
-    target_dir: &Path,
-    target_exe: &Path,
-    old_pid: u32,
-    archive: &Path,
-    expected_sha: &str,
-) -> Result<(), String> {
-    let args = vec![
-        "-NoProfile".to_string(),
-        "-ExecutionPolicy".to_string(),
-        "Bypass".to_string(),
-        "-WindowStyle".to_string(),
-        "Hidden".to_string(),
-        "-File".to_string(),
-        script_path.display().to_string(),
-        "-TargetDir".to_string(),
-        target_dir.display().to_string(),
-        "-TargetExe".to_string(),
-        target_exe.display().to_string(),
-        "-OldPid".to_string(),
-        old_pid.to_string(),
-        "-Archive".to_string(),
-        archive.display().to_string(),
-        "-ExpectedSha".to_string(),
-        expected_sha.to_string(),
+fn ps_single_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+fn spawn_detached_apply_script(script_path: &Path) -> Result<(u32, &'static str), String> {
+    let args = [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Hidden",
+        "-File",
+        &script_path.display().to_string(),
     ];
 
     let mut cmd = Command::new("powershell.exe");
-    cmd.args(&args);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     #[cfg(windows)]
     {
-        cmd.creation_flags(
-            DETACHED_PROCESS | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB,
-        );
+        // Do NOT combine DETACHED_PROCESS with CREATE_NO_WINDOW (conflicting Win32 flags).
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB);
     }
     match cmd.spawn() {
-        Ok(_) => Ok(()),
-        Err(_) => {
-            // Fallback if parent job object disallows breakaway
+        Ok(child) => Ok((child.id(), "breakaway")),
+        Err(first_err) => {
             let mut fallback = Command::new("powershell.exe");
-            fallback.args(&args);
+            fallback
+                .args(args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
             #[cfg(windows)]
             {
-                fallback.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+                fallback.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
             }
             fallback
                 .spawn()
-                .map(|_| ())
-                .map_err(|e| format!("Failed to spawn update helper: {e}"))
+                .map(|child| (child.id(), "no-breakaway-fallback"))
+                .map_err(|e| {
+                    format!("Failed to spawn update helper (breakaway={first_err}; fallback={e})")
+                })
         }
     }
 }
@@ -297,16 +288,28 @@ pub fn install_update(app: &AppHandle, version: &str, logs_dir: &Path) -> Result
     emit(app, "applying", 100, "Applying update & restarting…");
     let helper_script = temp_root.join("apply-update.ps1");
     let log_file = temp_root.join("update.log");
-    let work_esc = work_dir.display().to_string().replace('\'', "''");
-    let log_esc = log_file.display().to_string().replace('\'', "''");
+    let work_q = ps_single_quote(&work_dir.display().to_string());
+    let log_q = ps_single_quote(&log_file.display().to_string());
+    let target_dir_q = ps_single_quote(&exe_dir.display().to_string());
+    let target_exe_q = ps_single_quote(&current_exe.display().to_string());
+    let archive_q = ps_single_quote(&asset_path.display().to_string());
+    let expected_q = ps_single_quote(&expected);
+    let tag_q = ps_single_quote(&tag);
 
     let script_body = match mode {
         InstallMode::InstalledNsis => format!(
-            r#"param([string]$TargetDir, [string]$TargetExe, [int]$OldPid, [string]$Archive, [string]$ExpectedSha)
-$ErrorActionPreference = 'Continue'
-$LogFile = '{log_esc}'
+            r#"$ErrorActionPreference = 'Continue'
+$TargetDir = {target_dir_q}
+$TargetExe = {target_exe_q}
+$OldPid = {pid}
+$Archive = {archive_q}
+$ExpectedSha = {expected_q}
+$WorkDir = {work_q}
+$LogFile = {log_q}
+$Tag = {tag_q}
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogFile) | Out-Null
 function Log($m) {{ Add-Content -LiteralPath $LogFile -Value ("[{{0}}] $m" -f (Get-Date -Format 'HH:mm:ss')) }}
-Log "Starting NSIS update (old PID=$OldPid) -> {tag}"
+Log "Starting NSIS update (old PID=$OldPid) -> $Tag target=$TargetDir"
 try {{
   Wait-Process -Id $OldPid -Timeout 30 -ErrorAction SilentlyContinue
   Start-Sleep -Milliseconds 1000
@@ -319,9 +322,9 @@ try {{
   Start-Sleep -Milliseconds 400
   $info = Get-Item -LiteralPath $TargetExe -ErrorAction SilentlyContinue
   if ($info) {{ Log "Updated exe: $($info.FullName) LastWriteTime=$($info.LastWriteTime) FileVersion=$($info.VersionInfo.FileVersion)" }}
-  Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir
-  Log "Relaunched $TargetExe"
-  Remove-Item -LiteralPath '{work_esc}' -Recurse -Force -ErrorAction SilentlyContinue
+  $relaunched = Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir -PassThru
+  Log "Relaunched $TargetExe (PID=$($relaunched.Id))"
+  Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
   Log "Cleaned up temp staging folder"
 }} catch {{
   Log "ERROR: $($_.Exception.Message)"
@@ -331,13 +334,21 @@ try {{
         ),
         InstallMode::Portable => {
             let ext_dir = temp_root.join("extracted");
-            let ext_esc = ext_dir.display().to_string().replace('\'', "''");
+            let ext_q = ps_single_quote(&ext_dir.display().to_string());
             format!(
-                r#"param([string]$TargetDir, [string]$TargetExe, [int]$OldPid, [string]$Archive, [string]$ExpectedSha)
-$ErrorActionPreference = 'Continue'
-$LogFile = '{log_esc}'
+                r#"$ErrorActionPreference = 'Continue'
+$TargetDir = {target_dir_q}
+$TargetExe = {target_exe_q}
+$OldPid = {pid}
+$Archive = {archive_q}
+$ExpectedSha = {expected_q}
+$WorkDir = {work_q}
+$ExtDir = {ext_q}
+$LogFile = {log_q}
+$Tag = {tag_q}
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogFile) | Out-Null
 function Log($m) {{ Add-Content -LiteralPath $LogFile -Value ("[{{0}}] $m" -f (Get-Date -Format 'HH:mm:ss')) }}
-Log "Starting Portable update (old PID=$OldPid) -> {tag} target=$TargetDir"
+Log "Starting Portable update (old PID=$OldPid) -> $Tag target=$TargetDir"
 try {{
   Wait-Process -Id $OldPid -Timeout 30 -ErrorAction SilentlyContinue
   Start-Sleep -Milliseconds 1000
@@ -345,25 +356,25 @@ try {{
   $hash = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
   if ($hash -ne $ExpectedSha) {{ Log "ERROR: SHA-256 mismatch ($hash != $ExpectedSha)"; exit 2 }}
   Log "SHA-256 verified OK: $hash"
-  if (Test-Path -LiteralPath '{ext_esc}') {{ Remove-Item -LiteralPath '{ext_esc}' -Recurse -Force -ErrorAction SilentlyContinue }}
-  New-Item -ItemType Directory -Force -Path '{ext_esc}' | Out-Null
-  Expand-Archive -LiteralPath $Archive -DestinationPath '{ext_esc}' -Force
-  $foundExe = Get-ChildItem -Path '{ext_esc}' -Filter 'DarkVoid.exe' -Recurse -File | Select-Object -First 1
+  if (Test-Path -LiteralPath $ExtDir) {{ Remove-Item -LiteralPath $ExtDir -Recurse -Force -ErrorAction SilentlyContinue }}
+  New-Item -ItemType Directory -Force -Path $ExtDir | Out-Null
+  Expand-Archive -LiteralPath $Archive -DestinationPath $ExtDir -Force
+  $foundExe = Get-ChildItem -LiteralPath $ExtDir -Filter 'DarkVoid.exe' -Recurse -File | Select-Object -First 1
   if (-not $foundExe) {{ Log "ERROR: DarkVoid.exe not found inside extracted archive"; exit 3 }}
   $srcRoot = $foundExe.Directory.FullName
   Log "Copying files from $srcRoot -> $TargetDir (skipping data\)"
-  foreach ($item in Get-ChildItem -Path $srcRoot -Force) {{
+  foreach ($item in Get-ChildItem -LiteralPath $srcRoot -Force) {{
     if ($item.Name -ieq 'data') {{ continue }}
-    Copy-Item -Path $item.FullName -Destination $TargetDir -Recurse -Force -ErrorAction Stop
+    Copy-Item -LiteralPath $item.FullName -Destination $TargetDir -Recurse -Force -ErrorAction Stop
     Log "Copied $($item.Name)"
   }}
   $info = Get-Item -LiteralPath $TargetExe -ErrorAction SilentlyContinue
   if ($info) {{ Log "Updated exe: $($info.FullName) LastWriteTime=$($info.LastWriteTime) FileVersion=$($info.VersionInfo.FileVersion)" }}
   Start-Sleep -Milliseconds 300
-  Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir
-  Log "Relaunched $TargetExe"
-  Remove-Item -LiteralPath '{ext_esc}' -Recurse -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath '{work_esc}' -Recurse -Force -ErrorAction SilentlyContinue
+  $relaunched = Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir -PassThru
+  Log "Relaunched $TargetExe (PID=$($relaunched.Id))"
+  Remove-Item -LiteralPath $ExtDir -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
   Log "Cleaned up extracted folder and archive"
 }} catch {{
   Log "ERROR: $($_.Exception.Message)"
@@ -376,11 +387,14 @@ try {{
 
     fs::write(&helper_script, script_body)
         .map_err(|e| format!("Failed to write update helper script: {e}"))?;
-    write_update_log(logs_dir, &logs);
 
     emit(app, "restarting", 100, "Restarting DarkVoid…");
-    spawn_detached_apply_script(&helper_script, &exe_dir, &current_exe, pid, &asset_path, &expected)?;
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    let (helper_pid, spawn_mode) = spawn_detached_apply_script(&helper_script)?;
+    logs.push(format!(
+        "Spawned helper powershell.exe PID={helper_pid} (mode={spawn_mode})"
+    ));
+    write_update_log(logs_dir, &logs);
+    std::thread::sleep(std::time::Duration::from_millis(500));
     app.exit(0);
     Ok(())
 }
