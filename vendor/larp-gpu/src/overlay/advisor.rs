@@ -678,6 +678,19 @@ pub enum Cause {
     Shaders { left: u64 },
 }
 
+static CACHE_LOADING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ACTUAL_COMPILING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_shader_activity(cache_loading: bool, actual_compiling: bool) {
+    CACHE_LOADING.store(cache_loading, Ordering::Relaxed);
+    ACTUAL_COMPILING.store(actual_compiling, Ordering::Relaxed);
+}
+
+fn skip_prepare_active() -> bool {
+    std::env::var_os("DARKVOID_SKIP_PREPARE").is_some_and(|v| v == "1")
+        || std::env::var_os("LARP_SKIP_PREPARE").is_some_and(|v| v == "1")
+}
+
 /// Which alerts' problems `s` has, by [`AlertKind`], and their figures.
 /// Pipeline preparation under the startup hold has its own progress bar.
 pub fn conditions(s: &AdvisorSample) -> [Option<Cause>; KINDS.len()] {
@@ -687,7 +700,10 @@ pub fn conditions(s: &AdvisorSample) -> [Option<Cause>; KINDS.len()] {
     let memory = low_commit(s).map(|left| Cause::LowCommit { left });
     let shared = shared_full(s).map(|usage| Cause::SharedFull { usage });
     let heavy = s.compiling >= FLOOD_COMPILE || (s.compiling >= HEAVY_COMPILE && impaired(s));
-    let shaders = (!s.startup && heavy).then_some(Cause::Shaders { left: s.compiling });
+    let actual_compiling = ACTUAL_COMPILING.load(Ordering::Relaxed);
+    let cache_only_quiet = !actual_compiling
+        && (CACHE_LOADING.load(Ordering::Relaxed) || skip_prepare_active());
+    let shaders = (!s.startup && !cache_only_quiet && heavy).then_some(Cause::Shaders { left: s.compiling });
     [vram, memory, shared, shaders]
 }
 

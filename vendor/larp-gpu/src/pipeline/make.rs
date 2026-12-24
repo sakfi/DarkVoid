@@ -2552,6 +2552,7 @@ impl ProgressWindow {
         self.previous = now;
         if waiting == 0 {
             self.last = Activity::default();
+            crate::overlay::advisor::set_shader_activity(false, false);
             if of == 0 || listing {
                 return ProgressText { headline: "Checking the shader cache", detail: None, meter: false };
             }
@@ -2560,6 +2561,8 @@ impl ProgressWindow {
         let loading = current.loading || self.last.loading;
         let work = current.work.max(self.last.work);
         self.last = current;
+        let actual_compiling = work == ProgressWork::Compiling;
+        crate::overlay::advisor::set_shader_activity(loading && !actual_compiling, actual_compiling);
         let (headline, detail) = if loading {
             let detail = match work {
                 ProgressWork::Compiling => Some("Compiling missing shaders"),

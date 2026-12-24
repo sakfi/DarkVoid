@@ -18,31 +18,73 @@ fn centered(canvas: &mut Canvas, rect: Rect, label: &str, style: TextStyle, colo
     canvas.text(Point::new(x, y), &label, style, colour);
 }
 
-/// The DarkVoid Eclipse mark, a rounded square `size` wide.
-pub fn logo(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32) {
-    if !size.is_finite() || size <= 0.0 {
+const ICON_SIZE: usize = 64;
+const DARKVOID_ICON_RGBA: &[u8] = include_bytes!("darkvoid_icon.rgba");
+
+fn sample_icon(u: f32, v: f32) -> ([f32; 3], f32) {
+    let max = (ICON_SIZE - 1) as f32;
+    let fx = (u * max).clamp(0.0, max);
+    let fy = (v * max).clamp(0.0, max);
+    let x0 = fx.floor() as usize;
+    let y0 = fy.floor() as usize;
+    let x1 = (x0 + 1).min(ICON_SIZE - 1);
+    let y1 = (y0 + 1).min(ICON_SIZE - 1);
+    let tx = fx - x0 as f32;
+    let ty = fy - y0 as f32;
+    let px = |x: usize, y: usize| -> [f32; 4] {
+        let i = (y * ICON_SIZE + x) * 4;
+        [
+            f32::from(DARKVOID_ICON_RGBA[i]),
+            f32::from(DARKVOID_ICON_RGBA[i + 1]),
+            f32::from(DARKVOID_ICON_RGBA[i + 2]),
+            f32::from(DARKVOID_ICON_RGBA[i + 3]) / 255.0,
+        ]
+    };
+    let c00 = px(x0, y0);
+    let c10 = px(x1, y0);
+    let c01 = px(x0, y1);
+    let c11 = px(x1, y1);
+    let bilerp = |k: usize| {
+        let top = c00[k] + (c10[k] - c00[k]) * tx;
+        let bot = c01[k] + (c11[k] - c01[k]) * tx;
+        top + (bot - top) * ty
+    };
+    ([bilerp(0), bilerp(1), bilerp(2)], bilerp(3))
+}
+
+/// The real DarkVoid Eclipse Vortex icon, bilinearly sampled into `size` × `size`.
+pub fn logo(canvas: &mut Canvas, _theme: &Theme, at: Point, size: f32) {
+    if !size.is_finite() || size <= 0.0 || DARKVOID_ICON_RGBA.len() != ICON_SIZE * ICON_SIZE * 4 {
         return;
     }
-    let rect = Rect::new(at.x, at.y, size, size);
-    let radius = size * 0.24;
-    let cyan = theme.accent;
-    let violet = Rgb::hex(0x8b5cf6);
-    // Horizontal cyan -> violet gradient rounded badge.
     let scale = canvas.scale();
-    let first = (rect.x * scale).floor() as i32;
-    let last = (rect.right() * scale).ceil() as i32;
-    let denom = rect.width.max(1.0);
-    for col in first..last {
-        let x = col as f32 / scale;
-        let t = ((x + 0.5 / scale - rect.x) / denom).clamp(0.0, 1.0);
-        let strip = Rect::new(x, rect.y, 1.0 / scale, rect.height);
-        canvas.clipped(strip, |c| c.rounded(rect, radius, cyan.mix(violet, t)));
+    let x_start = (at.x * scale).floor() as i32;
+    let x_end = ((at.x + size) * scale).ceil() as i32;
+    let y_start = (at.y * scale).floor() as i32;
+    let y_end = ((at.y + size) * scale).ceil() as i32;
+    let inv = 1.0 / (size * scale);
+    for py in y_start..y_end {
+        let v = (py as f32 + 0.5 - at.y * scale) * inv;
+        if !(0.0..=1.0).contains(&v) {
+            continue;
+        }
+        for px in x_start..x_end {
+            let u = (px as f32 + 0.5 - at.x * scale) * inv;
+            if !(0.0..=1.0).contains(&u) {
+                continue;
+            }
+            let ([r, g, b], a) = sample_icon(u, v);
+            if a <= 0.004 {
+                continue;
+            }
+            let rgb = Rgb([
+                r.round().clamp(0.0, 255.0) as u8,
+                g.round().clamp(0.0, 255.0) as u8,
+                b.round().clamp(0.0, 255.0) as u8,
+            ]);
+            canvas.blend(px, py, rgb, a);
+        }
     }
-    // Eclipse ring and dark inner core.
-    let center = rect.center();
-    canvas.circle(center, size * 0.31, theme.on_accent);
-    canvas.circle(center, size * 0.20, cyan.mix(violet, 0.5));
-    canvas.circle(center, size * 0.13, theme.bg);
 }
 
 const CAP_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 12.0);
